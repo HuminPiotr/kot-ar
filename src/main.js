@@ -1,6 +1,6 @@
 // Kot AR — wires camera, scene, cat, brain and sound together.
 import * as THREE from 'three';
-import { CAT, CAMERA_FOV_DEG } from './config.js';
+import { CAT, CAMERA_FOV_DEG, MP } from './config.js';
 import { createStage } from './scene/stage.js';
 import { startOrientation } from './scene/orientation.js';
 import { startRearCamera } from './camera/cameraSource.js';
@@ -10,8 +10,11 @@ import { createCatBrain } from './cat/catBrain.js';
 import { applyLook } from './cat/procedural.js';
 import { createSounds } from './audio/sounds.js';
 import { showStartScreen } from './ui/startScreen.js';
+import { createHandTracker } from './hands/handTracker.js';
+import { createGestureClassifier } from './hands/gestures.js';
+import { createGestureIndicator } from './ui/gestureIndicator.js';
 
-const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null });
+const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null, handTracker: 'off', lastGesture: null });
 
 const video = document.querySelector('#cam');
 const ui = document.querySelector('#ui');
@@ -24,6 +27,19 @@ shadowFloor.rotation.x = -Math.PI / 2;
 shadowFloor.receiveShadow = true;
 
 let cat = null, animator = null, brain = null;
+let tracker = null;
+const classifier = createGestureClassifier();
+const indicator = createGestureIndicator(ui);
+
+function startHands() {
+  kot.handTracker = 'loading';
+  createHandTracker(MP).then((t) => { tracker = t; kot.handTracker = 'ready'; },
+    (e) => { kot.handTracker = 'error'; console.warn('hand tracking unavailable', e); });
+}
+
+function onGestures(events) {
+  for (const e of events) { kot.lastGesture = e.type; indicator.show(e.type); }
+}
 const look = { target: 'camera', weight: 0, point: new THREE.Vector3() };
 
 function applyActions(actions) {
@@ -74,11 +90,13 @@ start.done.then(async (all) => {
   document.body.classList.toggle('nocamera', mode !== 'camera');
   placeCat(oriented);
   applyActions(brain.handle({ type: 'appear' }, performance.now()));
+  if (mode === 'camera') startHands();
 });
 
 stage.onFrame((dt, now) => {
   kot.frames++;
   if (!cat || !brain || brain.state === 'hidden') return;
+  if (tracker) onGestures(classifier.update(tracker.detect(video, now), now));
   applyActions(brain.tick(now));
   animator.update(dt);
   const want = look.target === 'none' ? 0 : 1;

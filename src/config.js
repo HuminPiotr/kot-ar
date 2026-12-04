@@ -26,6 +26,6 @@ export const PERF = { minFps: 24, windowMs: 3000 };
 export const CAMERA_FOV_DEG = 63;
 
 export const MP = {
-  wasmBase: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm',
-  modelUrl: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task',
+  wasmBase: '/mediapipe/wasm',                    // copied from node_modules at build
+  modelUrl: '/models/gesture_recognizer.task',    // official model, sha256 97952348…0482
 };

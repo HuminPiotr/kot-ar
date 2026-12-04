@@ -67,3 +67,10 @@ test('powrót do karty wznawia obraz', async ({ page }) => {
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.__kot.frames)).toBeGreaterThan(f1);
 });
+
+test('tracker startuje bez błędów', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  await page.waitForFunction(() => window.__kot.handTracker === 'ready', null, { timeout: 30000 });
+  expect(await page.evaluate(() => window.__kot.handTracker)).toBe('ready');
+});

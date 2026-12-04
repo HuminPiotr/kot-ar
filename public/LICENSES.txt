@@ -7,3 +7,7 @@ models/kot.glb
   https://github.com/Vuena/free-low-poly-animals-cc0
 
 Biblioteki: three.js (MIT), MediaPipe Tasks Vision (Apache-2.0).
+
+models/gesture_recognizer.task
+  Google MediaPipe Gesture Recognizer (float16), Apache-2.0
+  sha256 97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482
