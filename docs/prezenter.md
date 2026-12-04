@@ -2,18 +2,19 @@
 
 **Link do demo:** https://kot-chowaniec.netlify.app/
 **Na pokaz:** https://kot-chowaniec.netlify.app/?pokaz – bez małego napisu z rozpoznanym gestem.
+**Plan B (prostsza wersja, kot przed kamerą):** https://kot-chowaniec.netlify.app/?pokaz&prosty
 
 ## Przed pokazem (dzień wcześniej)
 - Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz. Pierwsze otwarcie pobiera ok. 25 MB (rozpoznawanie dłoni) – potem telefon ma to w pamięci. Inwestorzy otwierający link na swoich telefonach przez pierwsze 10–30 s (na LTE) mogą mieć tylko tryb dotykowy.
 - Trzymaj telefon **pionowo** – demo jest ustawione pod pion.
-- Jasne światło, jednolity blat (bez wzorów). Dźwięk w telefonie włączony (przełącznik z boku).
+- Jasne światło, **wolna podłoga 1–2 m przed tobą** (najlepiej z fakturą: parkiet, dywan, płytki – nie gładka jednolita). Dźwięk w telefonie włączony (przełącznik z boku).
 - Naładowany telefon; zamknij inne aplikacje.
 - Miej w telefonie film zapasowy (`demo-zapas.mp4`).
 
 ## Uruchomienie (10 sekund)
 1. Otwórz link w Safari (iPhone) albo Chrome (Android).
 2. Dotknij **„Dotknij, aby obudzić kota”**. Zgódź się na **kamerę** i **ruch i orientację**.
-3. Wyceluj telefon w stół – kot wyskakuje z błysku i patrzy na Ciebie.
+3. Powoli przesuń telefon w bok, wyceluj w **podłogę 1–2 m przed sobą** i **stuknij w ekran** w miejscu, gdzie ma stanąć kot. Kot (ok. 30 cm) wyskakuje z błysku i patrzy na ciebie; możesz go obejść.
 
 ## Co pokazać
 Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok. 30–40 cm od telefonu.
@@ -34,4 +35,5 @@ Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je ch
 - **Napis „Tryb dotykowy”**: telefon jest za wolny na rozpoznawanie dłoni – pokazuj dotykiem, wszystko działa.
 - **Brak dźwięku**: włącz dźwięk przełącznikiem z boku i odśwież stronę.
 - **Brak zgody na kamerę**: kot pojawi się na jasnym tle, obsługa dotykiem.
+- **Kot pływa albo nie chce się postawić**: otwórz link **plan B** (`&prosty`) – kot stoi przed kamerą, stój wtedy w miejscu i tylko obracaj telefon.
 - **Brak internetu / cokolwiek innego**: pokaż film zapasowy.

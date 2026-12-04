@@ -4,19 +4,20 @@ import { coverFovY } from './fov.js';
 
 // Lights, shadow and screen<->world helpers for any scene + camera
 // (stage 1's own renderer, or the 8th Wall scene in stage 2).
-export function stageFrom({ scene, camera, renderer, onFrame, resize = () => {}, stop = () => {} }) {
+export function stageFrom({ scene, camera, renderer, onFrame, resize = () => {}, stop = () => {}, shadowSize = 0.3 }) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8e86b8, 2.1));
   const sun = new THREE.DirectionalLight(0xffffff, 2.3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -0.3, right: 0.3, top: 0.3, bottom: -0.3, near: 0.01, far: 3 });
+  Object.assign(sun.shadow.camera, { left: -shadowSize, right: shadowSize, top: shadowSize, bottom: -shadowSize, near: 0.01, far: shadowSize * 10 });
   scene.add(sun, sun.target);
 
   // Light and shadow follow a point on the "floor".
   function setGround(point) {
-    sun.position.set(point.x + 0.25, point.y + 0.8, point.z + 0.35);
+    const k = shadowSize / 0.3;
+    sun.position.set(point.x + 0.25 * k, point.y + 0.8 * k, point.z + 0.35 * k);
     sun.target.position.copy(point);
   }
 

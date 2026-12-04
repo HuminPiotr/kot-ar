@@ -51,3 +51,17 @@ describe('pickHit – rozsądna odległość', () => {
     expect(pickHit(at({ x: 0, y: -0.3, z: -0.5 }), 0.5, 0.5, { from })?.how).toBe('table');
   });
 });
+
+describe('pickHit – kot na podłodze', () => {
+  const from = { x: 0, y: 1.3, z: 0 };
+  const floor = { type: 'ESTIMATED_SURFACE', position: { x: 0, y: 0, z: -1.5 } };
+  const point = { type: 'FEATURE_POINT', position: { x: 0, y: 0.7, z: -0.8 }, distance: 0.85 };
+  const ht = (x, y, t) => [...(t.includes('FEATURE_POINT') ? [point] : []), ...(t.includes('ESTIMATED_SURFACE') ? [floor] : [])];
+  it('podłoga dokładnie pod palcem wygrywa z punktem na meblu', () => {
+    expect(pickHit(ht, 0.5, 0.7, { prefer: 'surface', from, minM: 0.5, maxM: 4 })).toEqual({ point: { x: 0, y: 0, z: -1.5 }, how: 'surface' });
+  });
+  it('podłoga za daleko (6 m) → odrzucona', () => {
+    const far = (x, y, t) => (t.includes('ESTIMATED_SURFACE') ? [{ type: 'ESTIMATED_SURFACE', position: { x: 0, y: 0, z: -6 } }] : []);
+    expect(pickHit(far, 0.5, 0.5, { prefer: 'surface', from, minM: 0.5, maxM: 4 })).toBeNull();
+  });
+});

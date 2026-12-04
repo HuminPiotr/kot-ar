@@ -1,6 +1,6 @@
 // Kot AR — wires camera, scene, cat, brain and sound together.
 import * as THREE from 'three';
-import { CAT, CAMERA_FOV_DEG, MP, XR_FLIP_PIXELS } from './config.js';
+import { CAT, CAMERA_FOV_DEG, MP, XR_FLIP_PIXELS, SLAM } from './config.js';
 import { createStage, stageFrom } from './scene/stage.js';
 import { startOrientation } from './scene/orientation.js';
 import { startRearCamera } from './camera/cameraSource.js';
@@ -41,6 +41,7 @@ shadowFloor.rotation.x = -Math.PI / 2;
 shadowFloor.receiveShadow = true;
 
 let cat = null, animator = null, brain = null;
+let catScale = 1; // stage 2: a bigger cat on the floor
 let tracker = null;
 const classifier = createGestureClassifier();
 const indicator = createGestureIndicator(ui);
@@ -106,7 +107,7 @@ function catDepth() {
 // The cat hangs under the fingers: its feet sit ~85% of its height below them.
 function setCarryTarget(screenPx) {
   const finger = stage.screenToPlanePoint(screenPx, catDepth());
-  carry.target.copy(finger).add(new THREE.Vector3(0, -CAT.heightM * 0.85, 0));
+  carry.target.copy(finger).add(new THREE.Vector3(0, -CAT.heightM * catScale * 0.85, 0));
   carry.target.y = Math.max(carry.target.y, ground.y + 0.02);
 }
 
@@ -234,6 +235,7 @@ function startStage1() {
 const start = showStartScreen(ui, () => {
   // Everything that needs the tap itself (iOS) starts here.
   sounds.unlock(); // not awaited: a silent cat still appears
+  if (new URLSearchParams(location.search).has('prosty')) { kot.slam = 'skipped'; return startStage1(); } // plan B
   if (!xr8Supported()) { kot.slam = 'unsupported'; return startStage1(); }
   // Stage 2: 8th Wall finds the real table; if it can't start, fall back to stage 1.
   kot.slam = 'starting';
@@ -265,29 +267,32 @@ function enterSlam(xr) {
   kot.mode = 'slam'; kot.slam = 'running';
   stage.stop();
   document.body.classList.add('slam');
-  stage = stageFrom(xr);
+  stage = stageFrom({ ...xr, shadowSize: 0.75 });
+  catScale = SLAM.catHeightM / CAT.heightM;
+  shadowFloor.scale.setScalar(catScale);
   burst = createAppearBurst(stage.scene);
   handSource = xr.handCanvas;
   stage.onFrame(frameLoop);
 
   const hint = document.createElement('div');
   hint.className = 'slam-hint';
-  hint.textContent = 'Powoli przesuń telefon nad stołem, potem stuknij w stół';
+  hint.textContent = 'Wyceluj w podłogę 1–2 m przed sobą i stuknij';
   ui.append(hint);
   let misses = 0;
   const since = performance.now();
   const onTap = (e) => {
     if (e.target.closest?.('button, [data-action]')) return;
     // Until tracking is NORMAL the depth (so the cat's size) is a guess; give up waiting after 8 s.
-    if (xr.tracking() !== 'NORMAL' && performance.now() - since < 8000) {
-      hint.textContent = 'Jeszcze chwilę – powoli przesuwaj telefon w bok nad stołem';
+    if (xr.tracking() !== 'NORMAL' && performance.now() - since < 4000) {
+      hint.textContent = 'Jeszcze chwilę – powoli przesuń telefon w bok';
       return;
     }
     const from = xr.camera.getWorldPosition(new THREE.Vector3());
-    const hit = pickHit(xr.hitTest, e.clientX / innerWidth, e.clientY / innerHeight, { allowSurface: misses >= 2, from });
+    const hit = pickHit(xr.hitTest, e.clientX / innerWidth, e.clientY / innerHeight,
+      { prefer: 'surface', allowSurface: true, from, minM: SLAM.minM, maxM: SLAM.maxM });
     if (!hit) {
       misses++;
-      hint.textContent = 'Nie widzę tu stołu – celuj w stół 30–100 cm od telefonu i stuknij jeszcze raz';
+      hint.textContent = 'Stuknij w podłogę bliżej – 1–2 m przed sobą';
       return;
     }
     removeEventListener('pointerdown', onTap);
@@ -359,7 +364,7 @@ function frameLoop(dt, now) {
   const want = look.target === 'none' ? 0 : 1;
   look.weight += (want - look.weight) * Math.min(1, dt * 4);
   const vel = stepCarry(dt, now);
-  cat.root.scale.setScalar(burst.update(dt));
+  cat.root.scale.setScalar(burst.update(dt) * catScale);
   if (shake >= 0) { // quick shake-off after landing
     shake += dt;
     cat.root.rotation.z += Math.sin(shake * 40) * 0.12 * Math.max(0, 1 - shake / 0.5);

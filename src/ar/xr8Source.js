@@ -9,12 +9,21 @@ const RINGS = [0, 0.02, 0.04, 0.07];
 // the engine's surfaces (mostly its *floor* estimate) only when allowed.
 // `from` (camera position) + min/max keep only hits at a table-like distance:
 // a wrong depth is what makes the cat come out huge or tiny.
-export function pickHit(hitTest, x, y, { allowSurface = false, from = null, minM = 0.2, maxM = 1.5 } = {}) {
+// prefer 'surface': the engine's floor plane right under the finger comes first
+// (exact spot, steady depth) – what stage 2 uses for a cat on the floor.
+export function pickHit(hitTest, x, y, { allowSurface = false, prefer = 'points', from = null, minM = 0.2, maxM = 1.5 } = {}) {
   const ok = (h) => {
     if (!from) return true;
     const p = h.position, d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z);
     return d >= minM && d <= maxM;
   };
+  const surface = () => {
+    const surf = (hitTest(x, y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']) || []).filter(ok);
+    if (!surf.length) return null;
+    const p = surf[0].position;
+    return { point: { x: p.x, y: p.y, z: p.z }, how: 'surface' };
+  };
+  if (prefer === 'surface') { const s = surface(); if (s) return s; }
   for (const r of RINGS) {
     const offs = r === 0 ? [[0, 0]] : [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]];
     const hits = offs.flatMap(([dx, dy]) => hitTest(x + dx, y + dy, ['FEATURE_POINT']) || []).filter(ok);
@@ -24,11 +33,7 @@ export function pickHit(hitTest, x, y, { allowSurface = false, from = null, minM
       return { point: { x: p.x, y: p.y, z: p.z }, how: r === 0 ? 'table' : 'near' };
     }
   }
-  if (!allowSurface) return null;
-  const surf = (hitTest(x, y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']) || []).filter(ok);
-  if (!surf.length) return null;
-  const p = surf[0].position;
-  return { point: { x: p.x, y: p.y, z: p.z }, how: 'surface' };
+  return allowSurface ? surface() : null;
 }
 
 export function xr8Loaded(timeoutMs = 10000) {
@@ -46,7 +51,9 @@ export function xr8Supported() {
 }
 
 // Call inside the user's tap (iOS permissions). Resolves once the camera runs.
-export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs = 30000 }) {
+// scale 'responsive': the world scale is fixed at start from `cameraHeightM` (phone held
+// standing), so the cat keeps its size; 'absolute' kept re-estimating it on the iPhone.
+export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs = 30000, cameraHeightM = 1.3 }) {
   const XR8 = window.XR8;
   const THREE = window.THREE;
   const handCanvas = document.createElement('canvas');
@@ -82,7 +89,7 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
       try { XR8.stop(); XR8.clearCameraPipelineModules(); } catch { /* not running */ }
     }
 
-    XR8.XrController.configure({ scale: 'absolute' });
+    XR8.XrController.configure({ scale: 'responsive' });
     XR8.addCameraPipelineModules([
       XR8.GlTextureRenderer.pipelineModule(),
       XR8.Threejs.pipelineModule(),
@@ -92,6 +99,7 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
         name: 'kot',
         onStart: () => {
           const { scene, camera, renderer } = XR8.Threejs.xrScene();
+          camera.position.set(0, cameraHeightM, 0);
           XR8.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
           if (settled) return;
           settled = true; clearTimeout(timer);

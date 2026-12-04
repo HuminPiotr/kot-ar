@@ -30,5 +30,7 @@ export const MP = {
   modelUrl: '/models/gesture_recognizer.task',    // official model, sha256 97952348…0482
 };
 
+// Stage 2 (8th Wall): the cat stands on the floor, 0.6–4 m away, this tall.
+export const SLAM = { catHeightM: 0.3, minM: 0.6, maxM: 4 };
 // Stage 2: flip 8th Wall's camera pixel rows before hand tracking (set after the iPhone check).
 export const XR_FLIP_PIXELS = false;

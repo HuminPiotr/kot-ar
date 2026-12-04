@@ -175,3 +175,10 @@ test('bez wsparcia SLAM wraca do etapu 1', async ({ page }) => {
   expect(await page.evaluate(() => window.__kot.mode)).not.toBe('slam');
   expect(await catPixelRatio(page)).toBeGreaterThan(0.02);
 });
+
+test('?prosty wymusza wersję z pierwszego etapu', async ({ page }) => {
+  await page.goto('/?prosty');
+  await start(page);
+  expect(await page.evaluate(() => window.__kot.slam)).toBe('skipped');
+  expect(await page.evaluate(() => window.__kot.mode)).toBe('camera');
+});
