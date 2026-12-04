@@ -1,7 +1,7 @@
 # Kot AR – ściąga dla prezentera
 
-**Link do demo:** https://kot-chowaniec.netlify.app/?pokaz
-Na pokaz dopisz do linku `?pokaz` – wtedy znika mały napis z rozpoznanym gestem.
+**Link do demo:** https://kot-chowaniec.netlify.app/
+**Na pokaz:** https://kot-chowaniec.netlify.app/?pokaz – bez małego napisu z rozpoznanym gestem.
 
 ## Przed pokazem (dzień wcześniej)
 - Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz. Pierwsze otwarcie pobiera ok. 25 MB (rozpoznawanie dłoni) – potem telefon ma to w pamięci. Inwestorzy otwierający link na swoich telefonach przez pierwsze 10–30 s (na LTE) mogą mieć tylko tryb dotykowy.
