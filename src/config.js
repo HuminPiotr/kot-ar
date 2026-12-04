@@ -4,7 +4,6 @@ export const CAT = {
   url: '/models/kot.glb',
   heightM: 0.12,       // miniature, 10–15 cm
   distanceM: 0.35,     // in front of the camera (stage 1)
-  belowCameraM: 0.18,  // below the camera (stage 1)
   lod: 'cat_LOD1',     // mobile mesh by default
 };
 
@@ -23,6 +22,7 @@ export const SLEEP_AFTER_MS = 20000;
 
 export const PERF = { minFps: 24, windowMs: 3000 };
 
+// Phone camera's angle across the longer side of the picture (portrait: vertical).
 export const CAMERA_FOV_DEG = 63;
 
 export const MP = {

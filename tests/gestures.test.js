@@ -84,7 +84,9 @@ describe('createGestureClassifier', () => {
   it('podczas szczypnięcia nie ma open_palm ani fist', () => {
     const c = createGestureClassifier(GESTURE);
     const all = [];
-    for (let t = 0; t <= 800; t += 100) all.push(...only(c.update(hand({ gesture: 'Closed_Fist', pinchRatio: 0.2 }), t)));
+    // pinch starts unlabelled; the model then mislabels the pinched hand as a fist
+    all.push(...only(c.update(hand({ gesture: 'None', pinchRatio: 0.2 }), 0)));
+    for (let t = 100; t <= 800; t += 100) all.push(...only(c.update(hand({ gesture: 'Closed_Fist', pinchRatio: 0.2 }), t)));
     expect(all).not.toContain('fist');
     expect(all).not.toContain('open_palm');
     expect(all[0]).toBe('pinch_start');
@@ -94,5 +96,38 @@ describe('createGestureClassifier', () => {
     const c = createGestureClassifier(GESTURE);
     expect(c.update(hand(), 0).map((e) => e.type)).toContain('hand_enter');
     expect(c.update(hand(), 100).map((e) => e.type)).not.toContain('hand_enter');
+  });
+});
+
+// Landmarks are fractions of the video's width (x) and height (y), so distances
+// must be measured in pixels. Hand drawn in pixels on a portrait 720×1280 video:
+// upright hand 200 px long, pinch gap 40 px wide → real ratio 0.2 (a pinch).
+function pixelHand({ w, h, gapPx, lenPx = 200, gesture = 'None' }) {
+  const cx = w / 2, cy = h * 0.6;
+  const pts = Array.from({ length: 21 }, () => ({ x: cx / w, y: (cy - lenPx) / h, z: 0 }));
+  pts[0] = { x: cx / w, y: cy / h, z: 0 };
+  pts[9] = { x: cx / w, y: (cy - lenPx) / h, z: 0 };
+  pts[4] = { x: (cx - gapPx / 2) / w, y: (cy - lenPx * 1.5) / h, z: 0 };
+  pts[8] = { x: (cx + gapPx / 2) / w, y: (cy - lenPx * 1.5) / h, z: 0 };
+  return { landmarks: pts, gesture, score: 0.9, aspect: w / h };
+}
+
+describe('szczypanie a proporcje obrazu', () => {
+  it('pionowe wideo: palce 0,2 długości dłoni od siebie → szczypnięcie', () => {
+    const c = createGestureClassifier(GESTURE);
+    expect(only(c.update(pixelHand({ w: 720, h: 1280, gapPx: 40 }), 0))).toEqual(['pinch_start']);
+  });
+  it('poziome wideo: luźna dłoń (0,65 długości) → bez szczypnięcia', () => {
+    const c = createGestureClassifier(GESTURE);
+    expect(only(c.update(pixelHand({ w: 1280, h: 720, gapPx: 130 }), 0))).toEqual([]);
+  });
+});
+
+describe('pięść a szczypanie', () => {
+  it('zaciśnięta pięść z bliskimi palcami daje fist, nie pinch_start', () => {
+    const c = createGestureClassifier(GESTURE);
+    const seen = [];
+    for (let t = 0; t <= 400; t += 100) seen.push(...only(c.update(hand({ gesture: 'Closed_Fist', pinchRatio: 0.1 }), t)));
+    expect(seen).toEqual(['fist']);
   });
 });

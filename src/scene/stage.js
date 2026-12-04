@@ -1,7 +1,10 @@
 // three.js renderer over the camera video: transparent, with a shadow catcher.
 import * as THREE from 'three';
+import { coverFovY } from './fov.js';
 
-export function createStage(canvas, { fovDeg }) {
+// `fovDeg`: camera angle across the longer side of the picture; `videoSize()` gives
+// the camera picture size (0×0 before it starts) so the 3D view matches the crop.
+export function createStage(canvas, { fovDeg, videoSize = () => ({ w: 0, h: 0 }) }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -31,6 +34,8 @@ export function createStage(canvas, { fovDeg }) {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    const v = videoSize();
+    camera.fov = coverFovY({ videoW: v.w, videoH: v.h, screenW: w, screenH: h, longSideFovDeg: fovDeg });
     camera.updateProjectionMatrix();
   }
   addEventListener('resize', resize);
@@ -65,5 +70,5 @@ export function createStage(canvas, { fovDeg }) {
     return camera.position.clone().addScaledVector(dir, t);
   }
 
-  return { scene, camera, renderer, onFrame: (cb) => callbacks.push(cb), projectRect, screenToPlanePoint, setGround };
+  return { resize, scene, camera, renderer, onFrame: (cb) => callbacks.push(cb), projectRect, screenToPlanePoint, setGround };
 }

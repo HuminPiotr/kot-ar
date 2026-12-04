@@ -115,3 +115,15 @@ describe('createCatBrain', () => {
     expect(b.state).toBe('sleeping');
   });
 });
+
+describe('menu dotykowe a śpiący kot', () => {
+  it('przycisk z menu budzi kota i wykonuje sztuczkę', () => {
+    const b = awake();
+    b.tick(SLEEP_AFTER_MS + 2000);
+    expect(b.state).toBe('sleeping');
+    const a = b.handle({ type: 'menu', action: 'sit' }, 30000);
+    expect(a).toContainEqual({ type: 'play', clip: 'sit', loop: false, then: 'idle' });
+    expect(a).toContainEqual({ type: 'look', target: 'camera' });
+    expect(b.state).toBe('trick');
+  });
+});

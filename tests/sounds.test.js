@@ -24,3 +24,36 @@ describe('createSounds', () => {
     expect(() => s.play('pop')).not.toThrow();
   });
 });
+
+// AudioContext that iOS interrupted (call, app switch) after it was running.
+class InterruptedAudioContext {
+  constructor() { this.state = 'running'; this.resumes = 0; this.currentTime = 0; this.destination = {}; this.sampleRate = 44100; this.created = 0; }
+  resume() { this.resumes++; this.state = 'running'; return Promise.resolve(); }
+  createOscillator() { this.created++; return { type: '', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+  createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+  createBiquadFilter() { return { frequency: { value: 0 }, Q: { value: 0 }, connect() {} }; }
+}
+
+describe('przerwany dźwięk na iOS', () => {
+  it('play() wznawia przerwany AudioContext', async () => {
+    let made;
+    const Impl = class extends InterruptedAudioContext { constructor() { super(); made = this; } };
+    const s = createSounds('/sounds', { AudioContextImpl: Impl });
+    await s.unlock();
+    made.state = 'interrupted';
+    const before = made.resumes;
+    s.play('pop');
+    expect(made.resumes).toBe(before + 1);
+    s.play('pop');
+    expect(made.created).toBeGreaterThan(0);
+  });
+  it('resume() wznawia kontekst po powrocie do karty', async () => {
+    let made;
+    const Impl = class extends InterruptedAudioContext { constructor() { super(); made = this; } };
+    const s = createSounds('/sounds', { AudioContextImpl: Impl });
+    await s.unlock();
+    made.state = 'suspended';
+    s.resume();
+    expect(made.state).toBe('running');
+  });
+});

@@ -86,8 +86,13 @@ export function createSounds(baseUrl = '/sounds', {
       try { await ctx.resume(); } catch { /* locked: stay silent */ }
       await Promise.all(NAMES.filter((n) => files.includes(n)).map(loadFile));
     },
+    // iOS suspends/interrupts the context after an app switch or a call.
+    resume() {
+      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') safe(() => ctx.resume()?.catch?.(() => {}));
+    },
     play(name) {
-      if (!ctx || ctx.state !== 'running') return;
+      if (!ctx) return;
+      if (ctx.state !== 'running') { this.resume(); if (ctx.state !== 'running') return; }
       safe(() => {
         if (buffers[name]) {
           const s = ctx.createBufferSource(); s.buffer = buffers[name]; s.connect(ctx.destination); s.start();

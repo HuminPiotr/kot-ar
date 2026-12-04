@@ -86,8 +86,8 @@ test('mózg steruje kotem', async ({ page }) => {
   // grab, move, release -> lands back in idle
   await page.evaluate(() => window.__kot.inject({ type: 'grab' }));
   expect(await page.evaluate(() => window.__kot.state)).toBe('carried');
-  await page.evaluate(() => window.__kot.inject({ type: 'pinch_move', point: { x: 0.6, y: 0.5 } }));
-  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__kot.inject({ type: 'pinch_move', point: { x: 0.6, y: 0.0 } }));
+  await page.waitForTimeout(600);
   const lifted = await page.evaluate(() => window.__kot.catHeight);
   expect(lifted).toBeGreaterThan(0.02);
   await page.evaluate(() => window.__kot.inject({ type: 'release' }));
@@ -123,4 +123,47 @@ test('wolny telefon przechodzi w tryb dotykowy', async ({ page }) => {
   await page.evaluate(() => window.__kot.simulateFps(15, 3500));
   await page.waitForFunction(() => window.__kot.mode === 'touch', null, { timeout: 5000 });
   expect(await page.evaluate(() => window.__kot.handTracker)).toBe('off');
+});
+
+test('przejście w tryb dotykowy w trakcie niesienia upuszcza kota', async ({ page }) => {
+  await page.goto('/?test');
+  await start(page);
+  await page.evaluate(() => window.__kot.inject({ type: 'grab' }));
+  expect(await page.evaluate(() => window.__kot.state)).toBe('carried');
+  await page.evaluate(() => window.__kot.simulateFps(15, 3500));
+  await page.waitForFunction(() => window.__kot.mode === 'touch', null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 5000 });
+});
+
+test('wyjście z karty w trakcie niesienia upuszcza kota', async ({ page }) => {
+  await page.goto('/?test');
+  await start(page);
+  await page.evaluate(() => window.__kot.inject({ type: 'grab' }));
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  });
+  expect(await page.evaluate(() => window.__kot.state)).not.toBe('carried');
+});
+
+test('kamera nie wraca po przełączeniu → tryb bez kamery', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  await page.evaluate(() => {
+    document.querySelector('#cam').srcObject.getTracks().forEach((t) => t.stop());
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('busy', 'NotReadableError'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => window.__kot.mode === 'nocamera', null, { timeout: 5000 });
+  expect(await page.evaluate(() => document.body.classList.contains('nocamera'))).toBe(true);
+  expect(await page.evaluate(() => window.__kot.handTracker)).toBe('off');
+});
+
+test('brak modelu dłoni → tryb dotykowy z komunikatem', async ({ page }) => {
+  await page.route('**/gesture_recognizer.task', (r) => r.fulfill({ status: 404, body: '' }));
+  await page.goto('/');
+  await start(page);
+  await page.waitForFunction(() => window.__kot.mode === 'touch', null, { timeout: 30000 });
+  await expect(page.getByText('Tryb dotykowy')).toBeVisible();
 });

@@ -1,6 +1,7 @@
 // Rear camera into a <video> element; resumes after the tab comes back.
 
-export async function startRearCamera(videoEl) {
+// `onLost` is called when the camera can't be reopened after the tab comes back.
+export async function startRearCamera(videoEl, { onLost = () => {} } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera API');
   let stream = null;
 
@@ -29,7 +30,7 @@ export async function startRearCamera(videoEl) {
 
   await open();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') restart().catch(() => {});
+    if (document.visibilityState === 'visible') restart().catch(() => { stop(); onLost(); });
   });
   return { stop, restart };
 }

@@ -4,7 +4,8 @@
 Na pokaz dopisz do linku `?pokaz` – wtedy znika mały napis z rozpoznanym gestem.
 
 ## Przed pokazem (dzień wcześniej)
-- Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz.
+- Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz. Pierwsze otwarcie pobiera ok. 25 MB (rozpoznawanie dłoni) – potem telefon ma to w pamięci. Inwestorzy otwierający link na swoich telefonach przez pierwsze 10–30 s (na LTE) mogą mieć tylko tryb dotykowy.
+- Trzymaj telefon **pionowo** – demo jest ustawione pod pion.
 - Jasne światło, jednolity blat (bez wzorów). Dźwięk w telefonie włączony (przełącznik z boku).
 - Naładowany telefon; zamknij inne aplikacje.
 - Miej w telefonie film zapasowy (`demo-zapas.mp4`).

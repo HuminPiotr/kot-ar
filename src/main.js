@@ -18,12 +18,18 @@ import { createTouchFallback } from './ui/touchFallback.js';
 import { createOnboarding, renderOnboarding } from './ui/onboarding.js';
 import { createPerfGuard } from './perf/perfGuard.js';
 import { createAppearBurst } from './fx/appearBurst.js';
+import { withTimeout } from './util/timeout.js';
 
 const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null, handTracker: 'off', lastGesture: null });
 
 const video = document.querySelector('#cam');
 const ui = document.querySelector('#ui');
-const stage = createStage(document.querySelector('#scene'), { fovDeg: CAMERA_FOV_DEG });
+const stage = createStage(document.querySelector('#scene'), {
+  fovDeg: CAMERA_FOV_DEG,
+  videoSize: () => ({ w: video.videoWidth, h: video.videoHeight }),
+});
+video.addEventListener('loadedmetadata', stage.resize);
+video.addEventListener('resize', stage.resize); // phone rotated: camera picture flips
 const sounds = createSounds('/sounds');
 
 // Invisible floor that only receives the cat's shadow.
@@ -47,9 +53,17 @@ function onboardingEvent(type) {
   if (onboarding.onEvent(type)) onboardingView?.refresh();
 }
 
+// Let go of a carried cat (hand tracking stopped, tab hidden, camera lost).
+function dropCat() {
+  look.target = 'camera';
+  if (brain?.state === 'carried') applyActions(brain.handle({ type: 'release' }, performance.now()));
+}
+
 // Slow phone: stop hand tracking and keep the demo smooth on touch.
 function degradeToTouch() {
+  if (kot.mode === 'touch') return;
   tracker = null; perf = null;
+  dropCat();
   kot.handTracker = 'off';
   kot.mode = 'touch';
   onboarding.skip(); onboardingView?.refresh();
@@ -68,7 +82,7 @@ function startHands() {
     perf = createPerfGuard(); perfFrom = performance.now() + 2000;
     onboardingView = renderOnboarding(ui, onboarding);
   },
-    (e) => { kot.handTracker = 'error'; console.warn('hand tracking unavailable', e); });
+    (e) => { console.warn('hand tracking unavailable', e); degradeToTouch(); kot.handTracker = 'error'; });
 }
 
 // --- carrying --------------------------------------------------------------
@@ -157,13 +171,11 @@ function applyActions(actions) {
 }
 
 // Stand the cat on the ground in front of the camera, facing it.
-function placeCat(oriented) {
-  if (oriented) {
-    const px = { x: innerWidth / 2, y: innerHeight * 0.62 };
-    ground.copy(stage.screenToPlanePoint(px, CAT.distanceM));
-  } else {
-    ground.set(0, -CAT.belowCameraM, -CAT.distanceM);
-  }
+// Always at the same spot on screen (62% down), so the cat stays in view
+// whatever the field of view; with sensors this lands on the real floor/table.
+function placeCat() {
+  const px = { x: innerWidth / 2, y: innerHeight * 0.62 };
+  ground.copy(stage.screenToPlanePoint(px, CAT.distanceM));
   cat.root.position.copy(ground);
   const toCam = stage.camera.position.clone().sub(ground);
   cat.root.rotation.set(0, Math.atan2(toCam.x, toCam.z), 0);
@@ -188,12 +200,28 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
   };
 }
 
+// Camera gone for good (busy or revoked after an app switch): carry on without it.
+function cameraLost() {
+  tracker = null; perf = null;
+  dropCat();
+  kot.handTracker = 'off';
+  kot.mode = 'nocamera';
+  document.body.classList.add('nocamera');
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { dropCat(); perf?.reset(); }
+  else sounds.resume();
+});
+addEventListener('pointerdown', () => sounds.resume(), { passive: true });
+
 const start = showStartScreen(ui, () => {
   // Everything that needs the tap itself (iOS) starts here.
-  const audio = sounds.unlock();
+  sounds.unlock(); // not awaited: a silent cat still appears
   const orient = startOrientation(stage.camera);
-  const camera = startRearCamera(video).then(() => 'camera', () => 'nocamera');
-  return Promise.all([camera, orient, audio]);
+  const camera = startRearCamera(video, { onLost: cameraLost }).then(() => 'camera', () => 'nocamera');
+  // Only the camera decides the mode; a sensor prompt that never answers mustn't block the cat.
+  return camera.then(async (mode) => [mode, await withTimeout(orient, 1500, false)]);
 });
 
 loadCat(CAT).then((c) => {
@@ -205,10 +233,10 @@ loadCat(CAT).then((c) => {
 });
 
 start.done.then(async (all) => {
-  const [mode, oriented] = await all;
+  const [mode] = await all;
   kot.mode = mode;
   document.body.classList.toggle('nocamera', mode !== 'camera');
-  placeCat(oriented);
+  placeCat();
   applyActions(brain.handle({ type: 'appear' }, performance.now()));
   burst.fire(ground);
   if (mode === 'camera') startHands();
@@ -229,6 +257,7 @@ stage.onFrame((dt, now) => {
     if (perf.shouldDegrade()) degradeToTouch();
     else perf.frame(now);
   }
+  if (tracker?.failed) degradeToTouch();
   if (tracker) {
     const frame = tracker.detect(video, now);
     if (frame) handScreen = toScreen(frame.landmarks[9]);

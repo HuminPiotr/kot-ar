@@ -66,6 +66,12 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
           brain.state = 'idle';
           return [play('idle', true), look('camera'), sound('purr')];
         }
+        // A menu button is a deliberate request: wake up and do the trick.
+        if (input.type === 'menu' && TRICKS[trick]) {
+          brain.state = 'trick';
+          busyUntil = trick === 'play_dead' ? Infinity : now + dur(trick === 'sit' ? 'sit' : 'call');
+          return [look('camera'), ...TRICKS[trick]()];
+        }
         return [];
       }
 

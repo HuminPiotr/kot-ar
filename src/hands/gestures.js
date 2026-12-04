@@ -4,7 +4,9 @@ import { GESTURE } from '../config.js';
 
 const WRIST = 0, THUMB_TIP = 4, INDEX_TIP = 8, MIDDLE_MCP = 9;
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// Landmarks are fractions of video width (x) and height (y); `aspect` = width/height
+// puts both axes in the same units so the pinch ratio doesn't depend on orientation.
+const dist = (a, b, aspect = 1) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
 
 export function createGestureClassifier(opts = GESTURE) {
   const o = { ...GESTURE, ...opts };
@@ -54,12 +56,14 @@ export function createGestureClassifier(opts = GESTURE) {
     lastSeen = now;
 
     const lm = frame.landmarks;
-    const handLen = dist(lm[WRIST], lm[MIDDLE_MCP]) || 1e-6;
-    const ratio = dist(lm[THUMB_TIP], lm[INDEX_TIP]) / handLen;
+    const aspect = frame.aspect || 1;
+    const handLen = dist(lm[WRIST], lm[MIDDLE_MCP], aspect) || 1e-6;
+    const ratio = dist(lm[THUMB_TIP], lm[INDEX_TIP], aspect) / handLen;
     const point = { x: (lm[THUMB_TIP].x + lm[INDEX_TIP].x) / 2, y: (lm[THUMB_TIP].y + lm[INDEX_TIP].y) / 2 };
 
-    // Pinch has priority over every static gesture (with hysteresis).
-    if (!pinching && ratio < o.pinchOnRatio) {
+    // Pinch has priority over every static gesture (with hysteresis), except a
+    // closed fist, whose curled thumb and index tips also sit close together.
+    if (!pinching && ratio < o.pinchOnRatio && frame.gesture !== 'Closed_Fist') {
       pinching = true; held = null; firedHold = false; track = [];
       out.push({ type: 'pinch_start', point });
       return out;
