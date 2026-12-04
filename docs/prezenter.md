@@ -1,0 +1,36 @@
+# Kot AR – ściąga dla prezentera
+
+**Link do demo:** _(wpisany po pierwszej publikacji na Netlify)_
+Na pokaz dopisz do linku `?pokaz` – wtedy znika mały napis z rozpoznanym gestem.
+
+## Przed pokazem (dzień wcześniej)
+- Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz.
+- Jasne światło, jednolity blat (bez wzorów). Dźwięk w telefonie włączony (przełącznik z boku).
+- Naładowany telefon; zamknij inne aplikacje.
+- Miej w telefonie film zapasowy (`demo-zapas.mp4`).
+
+## Uruchomienie (10 sekund)
+1. Otwórz link w Safari (iPhone) albo Chrome (Android).
+2. Dotknij **„Dotknij, aby obudzić kota”**. Zgódź się na **kamerę** i **ruch i orientację**.
+3. Wyceluj telefon w stół – kot wyskakuje z błysku i patrzy na Ciebie.
+
+## Co pokazać
+Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok. 30–40 cm od telefonu.
+
+| Gest | Kot |
+|---|---|
+| ✋ otwarta dłoń (przytrzymaj chwilę) | siada |
+| ✊ pięść („bang!”) | pada na plecy |
+| 👋 machanie | miauczy |
+| 🤏 szczypnięcie przy kocie, przesuwanie | łapiesz go – zwisa i macha łapkami |
+| rozwarcie palców | spada, otrząsa się, mruczy |
+| nic przez 20 s | zasypia; machnij albo stuknij, żeby obudzić |
+
+Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je chowa).
+
+## Gdy coś nie działa
+- **Kot nie reaguje na dłoń** (ciemno, rękaw, dłoń za blisko): użyj **łapki w prawym dolnym rogu** – menu: Siad, Padnij, Miau, Śpij. Kota można też **przeciągnąć palcem** po ekranie.
+- **Napis „Tryb dotykowy”**: telefon jest za wolny na rozpoznawanie dłoni – pokazuj dotykiem, wszystko działa.
+- **Brak dźwięku**: włącz dźwięk przełącznikiem z boku i odśwież stronę.
+- **Brak zgody na kamerę**: kot pojawi się na jasnym tle, obsługa dotykiem.
+- **Brak internetu / cokolwiek innego**: pokaż film zapasowy.
