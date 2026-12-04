@@ -1,24 +1,26 @@
 // THROWAWAY spike (Task 10): can 8th Wall SLAM and MediaPipe hands share the
 // camera on an iPhone, fast enough? Shows numbers in the corner.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MP, CAT } from '../src/config.js';
 import { createHandTracker } from '../src/hands/handTracker.js';
 import { createGestureClassifier } from '../src/hands/gestures.js';
+import { loadCat } from '../src/cat/catModel.js';
+import { createCatAnimator } from '../src/cat/catAnimator.js';
 
 window.THREE = THREE; // the 8th Wall three.js module looks for a global THREE
 
 const hud = document.querySelector('#hud');
 const dots = document.querySelector('#dots');
 const dctx = dots.getContext('2d');
-const stats = { status: 'czekam', fps: 0, handRuns: 0, handHz: 0, hand: '-', gesture: '-', placed: false, flip: false, scale: '?' };
+const stats = { status: 'czekam', fps: 0, handRuns: 0, handHz: 0, hand: '-', gesture: '-', placed: false, flip: false, scale: '?', model: 'ładuję', tap: '-', dist: '-' };
 const showHud = () => {
-  hud.textContent = `kamera: ${stats.status}\nrender: ${stats.fps.toFixed(0)} kl/s\ndłonie: ${stats.handHz.toFixed(1)} /s\ndłoń: ${stats.hand}  gest: ${stats.gesture}\nkot: ${stats.placed ? 'stoi' : 'stuknij w stół'}\nskala: ${stats.scale}`;
+  hud.textContent = `kamera: ${stats.status}\nrender: ${stats.fps.toFixed(0)} kl/s\ndłonie: ${stats.handHz.toFixed(1)} /s\ndłoń: ${stats.hand}  gest: ${stats.gesture}\nkot: ${stats.placed ? 'stoi' : 'stuknij w stół'}  model: ${stats.model}\nstuknięcie: ${stats.tap}  odl.: ${stats.dist}\nśledzenie: ${stats.scale}`;
 };
 
 const xr8 = () => new Promise((res) => (window.XR8 ? res(window.XR8) : addEventListener('xrloaded', () => res(window.XR8), { once: true })));
 
 let tracker = null;
+let animator = null, lastAnim = performance.now();
 const classifier = createGestureClassifier();
 const pixCanvas = document.createElement('canvas');
 const pctx = pixCanvas.getContext('2d', { willReadFrequently: false });
@@ -60,7 +62,12 @@ const handsModule = {
   onCameraStatusChange: ({ status }) => { stats.status = status; showHud(); },
 };
 
-document.querySelector('#go').addEventListener('click', async (ev) => {
+// The tap must reach XR8.run directly (iOS permissions), so the button waits for the engine.
+const go = document.querySelector('#go');
+go.disabled = true; go.textContent = 'Ładuję silnik AR…';
+xr8().then(() => { go.disabled = false; go.textContent = 'Start próby'; });
+
+go.addEventListener('click', async (ev) => {
   ev.currentTarget.remove();
   const XR8 = await xr8();
   XR8.XrController.configure({ scale: 'absolute' });
@@ -75,24 +82,46 @@ document.querySelector('#go').addEventListener('click', async (ev) => {
       onStart: () => {
         const { scene, camera } = XR8.Threejs.xrScene();
         scene.add(new THREE.HemisphereLight(0xffffff, 0x8e86b8, 2.2));
-        const cat = new THREE.Group();
-        new GLTFLoader().load(CAT.url, (g) => {
-          const m = g.scene;
-          m.traverse((o) => { if (o.isMesh && /LOD/.test(o.name) && o.name !== CAT.lod) o.visible = false; });
-          const box = new THREE.Box3().setFromObject(m);
-          m.scale.setScalar(CAT.heightM / (box.max.y - box.min.y));
-          cat.add(m);
-        });
-        cat.visible = false;
-        scene.add(cat);
+        const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(1, 3, 2); scene.add(sun);
+        // the same loader as the main demo (one LOD, frustum culling off, origin between the paws)
+        const cat = new THREE.Group(); cat.visible = false; scene.add(cat);
+        loadCat(CAT).then((c) => {
+          cat.add(c.root);
+          animator = createCatAnimator(c.root, c.clips);
+          animator.play('idle', { loop: true });
+          stats.model = 'ok';
+        }, (e) => { stats.model = 'błąd: ' + e.message; });
         XR8.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
-        addEventListener('pointerdown', (e) => {
-          const hits = XR8.XrController.hitTest(e.clientX / innerWidth, e.clientY / innerHeight, ['FEATURE_POINT', 'ESTIMATED_SURFACE']);
-          if (!hits.length) return;
-          cat.position.set(hits[0].position.x, hits[0].position.y, hits[0].position.z);
-          cat.lookAt(camera.position.x, hits[0].position.y, camera.position.z);
+
+        const place = (p, how) => {
+          cat.position.copy(p);
+          cat.lookAt(camera.position.x, p.y, camera.position.z);
           cat.visible = true; stats.placed = true;
+          stats.tap = how; stats.dist = camera.position.distanceTo(p).toFixed(2) + ' m';
+        };
+        addEventListener('pointerdown', (e) => {
+          if (e.target === hud) return;
+          const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
+          const hits = XR8.XrController.hitTest(x, y, ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE']);
+          if (hits.length) {
+            const h = hits[0];
+            place(new THREE.Vector3(h.position.x, h.position.y, h.position.z), `${h.type} (${hits.length})`);
+            return;
+          }
+          // no hit: put the cat where the tap ray meets the estimated floor (y = 0),
+          // or 0.5 m ahead if the ray points up
+          const ray = new THREE.Raycaster();
+          ray.setFromCamera(new THREE.Vector2(x * 2 - 1, -y * 2 + 1), camera);
+          const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          const p = new THREE.Vector3();
+          if (ray.ray.intersectPlane(floor, p) && p.distanceTo(camera.position) < 5) place(p, 'brak trafień → podłoga');
+          else place(camera.position.clone().addScaledVector(ray.ray.direction, 0.5), 'brak trafień → 0,5 m');
         });
+      },
+      onUpdate: () => {
+        const now = performance.now();
+        animator?.update(Math.min((now - lastAnim) / 1000, 0.05));
+        lastAnim = now;
       },
       onTrackingStatus: ({ status, reason }) => { stats.scale = `${status}${reason ? ' / ' + reason : ''}`; },
     },
