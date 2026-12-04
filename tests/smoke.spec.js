@@ -15,8 +15,55 @@ export async function catPixelRatio(page) {
   });
 }
 
+export async function start(page) {
+  await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+  await page.click('#start');
+  await page.waitForFunction(() => window.__kot?.mode && window.__kot.frames > 5, null, { timeout: 20000 });
+  await page.waitForTimeout(1600); // entrance jump
+}
+
 test('strona się ładuje i rysuje kota', async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+  await start(page);
   expect(await catPixelRatio(page)).toBeGreaterThan(0.02);
+});
+
+test('po dotknięciu startu kot pojawia się nad kamerą', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  expect(await page.evaluate(() => window.__kot.mode)).toBe('camera');
+  expect(await page.evaluate(() => !document.querySelector('#cam').paused)).toBe(true);
+  expect(await page.evaluate(() => window.__kot.state)).toBe('idle');
+});
+
+test('odmowa kamery → tryb bez kamery', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  await page.goto('/');
+  await start(page);
+  expect(await page.evaluate(() => window.__kot.mode)).toBe('nocamera');
+  expect(await catPixelRatio(page)).toBeGreaterThan(0.02);
+  expect(errors).toEqual([]);
+});
+
+test('powrót do karty wznawia obraz', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.querySelector('#cam').pause();
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => !document.querySelector('#cam').paused, null, { timeout: 10000 });
+  const f1 = await page.evaluate(() => window.__kot.frames);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__kot.frames)).toBeGreaterThan(f1);
 });

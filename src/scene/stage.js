@@ -1,0 +1,69 @@
+// three.js renderer over the camera video: transparent, with a shadow catcher.
+import * as THREE from 'three';
+
+export function createStage(canvas, { fovDeg }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(fovDeg, 1, 0.01, 20);
+  scene.add(camera);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8e86b8, 2.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -0.3, right: 0.3, top: 0.3, bottom: -0.3, near: 0.01, far: 3 });
+  scene.add(sun, sun.target);
+
+  const callbacks = [];
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    for (const cb of callbacks) cb(dt, now);
+    renderer.render(scene, camera);
+  });
+
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  // Light and shadow follow a point on the "floor".
+  function setGround(point) {
+    sun.position.set(point.x + 0.25, point.y + 0.8, point.z + 0.35);
+    sun.target.position.copy(point);
+  }
+
+  const v = new THREE.Vector3();
+  function projectRect(obj) {
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return { x: 0, y: 0, w: 0, h: 0 };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
+      v.set(cx, cy, cz).project(camera);
+      const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // Point under a screen pixel, at the given depth in front of the camera.
+  function screenToPlanePoint(px, distanceM) {
+    const ndc = new THREE.Vector3((px.x / innerWidth) * 2 - 1, -(px.y / innerHeight) * 2 + 1, 0.5);
+    ndc.unproject(camera);
+    const dir = ndc.sub(camera.position).normalize();
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const t = distanceM / Math.max(dir.dot(fwd), 1e-3);
+    return camera.position.clone().addScaledVector(dir, t);
+  }
+
+  return { scene, camera, renderer, onFrame: (cb) => callbacks.push(cb), projectRect, screenToPlanePoint, setGround };
+}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1d1640">
   <title>Kot AR</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%2246%22 fill=%22%23ff9a3d%22/%3E%3C/svg%3E">
   <style>
     html,body{margin:0;height:100%;background:#1d1640;overflow:hidden;font:16px/1.4 system-ui,-apple-system,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
     #cam,#scene{position:fixed;inset:0;width:100%;height:100%}
@@ -12,6 +13,7 @@
     #scene{display:block}
     #ui{position:fixed;inset:0;pointer-events:none}
     #ui > *{pointer-events:auto}
+    body.nocamera #cam{background:radial-gradient(120% 90% at 50% 25%,#efe8ff,#bfb2f0)}
   </style>
 </head>
 <body>

@@ -1,39 +1,90 @@
-// Task 1 skeleton: shows the cat standing still.
+// Kot AR — wires camera, scene, cat, brain and sound together.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CAT, CAMERA_FOV_DEG } from './config.js';
+import { createStage } from './scene/stage.js';
+import { startOrientation } from './scene/orientation.js';
+import { startRearCamera } from './camera/cameraSource.js';
+import { loadCat } from './cat/catModel.js';
+import { createCatAnimator } from './cat/catAnimator.js';
+import { createCatBrain } from './cat/catBrain.js';
+import { applyLook } from './cat/procedural.js';
+import { createSounds } from './audio/sounds.js';
+import { showStartScreen } from './ui/startScreen.js';
 
-window.__kot = { ready: false };
+const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null });
 
-const canvas = document.querySelector('#scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.01, 20);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8e86b8, 2.2));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(0.5, 1, 0.6);
-scene.add(sun);
+const video = document.querySelector('#cam');
+const ui = document.querySelector('#ui');
+const stage = createStage(document.querySelector('#scene'), { fovDeg: CAMERA_FOV_DEG });
+const sounds = createSounds('/sounds');
 
-function resize() {
-  const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+// Invisible floor that only receives the cat's shadow.
+const shadowFloor = new THREE.Mesh(new THREE.CircleGeometry(0.12, 48), new THREE.ShadowMaterial({ opacity: 0.28 }));
+shadowFloor.rotation.x = -Math.PI / 2;
+shadowFloor.receiveShadow = true;
+
+let cat = null, animator = null, brain = null;
+const look = { target: 'camera', weight: 0, point: new THREE.Vector3() };
+
+function applyActions(actions) {
+  for (const a of actions) {
+    if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
+    else if (a.type === 'sound') sounds.play(a.name);
+    else if (a.type === 'look') look.target = a.target;
+  }
+  kot.state = brain.state;
 }
-addEventListener('resize', resize);
-resize();
 
-new GLTFLoader().load(CAT.url, (gltf) => {
-  const cat = gltf.scene;
-  cat.traverse((o) => { if (o.isMesh && o.name !== CAT.lod) o.visible = false; });
-  const box = new THREE.Box3().setFromObject(cat);
-  const s = CAT.heightM / (box.max.y - box.min.y);
-  cat.scale.setScalar(s);
-  cat.position.set(0, -CAT.belowCameraM, -CAT.distanceM);
-  camera.lookAt(0, -CAT.belowCameraM + CAT.heightM / 2, -CAT.distanceM);
-  scene.add(cat);
-  renderer.render(scene, camera);
-  window.__kot.ready = true;
+// Stand the cat on the ground in front of the camera, facing it.
+function placeCat(oriented) {
+  let ground;
+  if (oriented) {
+    const px = { x: innerWidth / 2, y: innerHeight * 0.62 };
+    ground = stage.screenToPlanePoint(px, CAT.distanceM);
+  } else {
+    ground = new THREE.Vector3(0, -CAT.belowCameraM, -CAT.distanceM);
+  }
+  cat.root.position.copy(ground);
+  const toCam = stage.camera.position.clone().sub(ground);
+  cat.root.rotation.set(0, Math.atan2(toCam.x, toCam.z), 0);
+  shadowFloor.position.copy(ground).add(new THREE.Vector3(0, 0.001, 0));
+  stage.setGround(ground);
+  stage.scene.add(cat.root, shadowFloor);
+}
+
+const start = showStartScreen(ui, () => {
+  // Everything that needs the tap itself (iOS) starts here.
+  const audio = sounds.unlock();
+  const orient = startOrientation(stage.camera);
+  const camera = startRearCamera(video).then(() => 'camera', () => 'nocamera');
+  return Promise.all([camera, orient, audio]);
+});
+
+loadCat(CAT).then((c) => {
+  cat = c;
+  animator = createCatAnimator(cat.root, cat.clips);
+  brain = createCatBrain(performance.now());
+  kot.ready = true;
+  start.enable();
+});
+
+start.done.then(async (all) => {
+  const [mode, oriented] = await all;
+  kot.mode = mode;
+  document.body.classList.toggle('nocamera', mode !== 'camera');
+  placeCat(oriented);
+  applyActions(brain.handle({ type: 'appear' }, performance.now()));
+});
+
+stage.onFrame((dt, now) => {
+  kot.frames++;
+  if (!cat || !brain || brain.state === 'hidden') return;
+  applyActions(brain.tick(now));
+  animator.update(dt);
+  const want = look.target === 'none' ? 0 : 1;
+  look.weight += (want - look.weight) * Math.min(1, dt * 4);
+  if (look.target === 'camera') stage.camera.getWorldPosition(look.point);
+  applyLook(cat.bones, look.point, look.weight);
+  kot.catScreenRect = stage.projectRect(cat.root);
+  kot.clip = animator.current();
 });
