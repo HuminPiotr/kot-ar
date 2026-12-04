@@ -7,7 +7,8 @@ import { startRearCamera } from './camera/cameraSource.js';
 import { loadCat } from './cat/catModel.js';
 import { createCatAnimator } from './cat/catAnimator.js';
 import { createCatBrain } from './cat/catBrain.js';
-import { applyLook } from './cat/procedural.js';
+import { applyLook, applyDangle } from './cat/procedural.js';
+import { videoToScreen, isNearCat } from './hands/handToWorld.js';
 import { createSounds } from './audio/sounds.js';
 import { showStartScreen } from './ui/startScreen.js';
 import { createHandTracker } from './hands/handTracker.js';
@@ -37,14 +38,82 @@ function startHands() {
     (e) => { kot.handTracker = 'error'; console.warn('hand tracking unavailable', e); });
 }
 
-function onGestures(events) {
-  for (const e of events) { kot.lastGesture = e.type; indicator.show(e.type); }
+// --- carrying --------------------------------------------------------------
+const ground = new THREE.Vector3();
+const carry = { on: false, falling: false, weight: 0, target: new THREE.Vector3(), vel: new THREE.Vector3(), yv: 0, tilt: new THREE.Vector2() };
+let handScreen = null; // last hand position on screen (px)
+
+function toScreen(pt) {
+  const vw = video.videoWidth || innerWidth, vh = video.videoHeight || innerHeight;
+  return videoToScreen(pt, { w: vw, h: vh }, { w: innerWidth, h: innerHeight });
+}
+function catDepth() {
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(stage.camera.quaternion);
+  return Math.max(0.15, cat.root.position.clone().sub(stage.camera.position).dot(fwd));
+}
+// The cat hangs under the fingers: its feet sit ~85% of its height below them.
+function setCarryTarget(screenPx) {
+  const finger = stage.screenToPlanePoint(screenPx, catDepth());
+  carry.target.copy(finger).add(new THREE.Vector3(0, -CAT.heightM * 0.85, 0));
+  carry.target.y = Math.max(carry.target.y, ground.y + 0.02);
+}
+
+function handleEvent(e, now) {
+  kot.lastGesture = e.type;
+  indicator.show(e.type);
+  if (e.point) handScreen = toScreen(e.point);
+  if (e.type === 'pinch_start') {
+    if (kot.catScreenRect && isNearCat(handScreen, kot.catScreenRect) && brain.state !== 'hidden') {
+      setCarryTarget(handScreen);
+      applyActions(brain.handle({ type: 'grab' }, now));
+    }
+    return;
+  }
+  if (e.type === 'pinch_move') { if (carry.on) setCarryTarget(handScreen); return; }
+  applyActions(brain.handle(e, now));
+}
+
+function onGestures(events, now) {
+  for (const e of events) handleEvent(e, now);
+}
+
+function stepCarry(dt, now) {
+  const p = cat.root.position, prev = p.clone();
+  if (carry.on) {
+    const k = 40, d = 12; // spring towards the fingers, slightly lagging
+    const acc = carry.target.clone().sub(p).multiplyScalar(k).addScaledVector(carry.vel, -d);
+    carry.vel.addScaledVector(acc, dt);
+    p.addScaledVector(carry.vel, dt);
+  } else if (carry.falling) {
+    carry.vel.multiplyScalar(0.96);
+    carry.yv -= 9.8 * dt;
+    p.x += carry.vel.x * dt; p.z += carry.vel.z * dt; p.y += carry.yv * dt;
+    if (p.y <= ground.y) {
+      p.y = ground.y; carry.falling = false; carry.vel.set(0, 0, 0);
+      shadowFloor.position.set(p.x, ground.y + 0.001, p.z);
+      stage.setGround(p);
+      applyActions(brain.handle({ type: 'landed' }, now));
+    }
+  }
+  const vel = p.clone().sub(prev).divideScalar(Math.max(dt, 1e-3));
+  // pendulum-like tilt against the movement, only while held
+  const tx = carry.on ? THREE.MathUtils.clamp(vel.z * 3, -0.5, 0.5) : 0;
+  const tz = carry.on ? THREE.MathUtils.clamp(-vel.x * 3, -0.5, 0.5) : 0;
+  carry.tilt.x += (tx - carry.tilt.x) * Math.min(1, dt * 6);
+  carry.tilt.y += (tz - carry.tilt.y) * Math.min(1, dt * 6);
+  cat.root.rotation.x = carry.tilt.x; cat.root.rotation.z = carry.tilt.y;
+  if (carry.on || carry.falling) shadowFloor.position.set(p.x, ground.y + 0.001, p.z);
+  carry.weight += ((carry.on ? 1 : 0) - carry.weight) * Math.min(1, dt * (carry.on ? 8 : 5));
+  return vel;
 }
 const look = { target: 'camera', weight: 0, point: new THREE.Vector3() };
 
 function applyActions(actions) {
   for (const a of actions) {
-    if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
+    if (a.type === 'carry') {
+      carry.on = a.on;
+      if (a.on) { carry.falling = false; carry.vel.set(0, 0, 0); } else { carry.falling = true; carry.yv = 0; }
+    } else if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
     else if (a.type === 'sound') sounds.play(a.name);
     else if (a.type === 'look') look.target = a.target;
   }
@@ -53,12 +122,11 @@ function applyActions(actions) {
 
 // Stand the cat on the ground in front of the camera, facing it.
 function placeCat(oriented) {
-  let ground;
   if (oriented) {
     const px = { x: innerWidth / 2, y: innerHeight * 0.62 };
-    ground = stage.screenToPlanePoint(px, CAT.distanceM);
+    ground.copy(stage.screenToPlanePoint(px, CAT.distanceM));
   } else {
-    ground = new THREE.Vector3(0, -CAT.belowCameraM, -CAT.distanceM);
+    ground.set(0, -CAT.belowCameraM, -CAT.distanceM);
   }
   cat.root.position.copy(ground);
   const toCam = stage.camera.position.clone().sub(ground);
@@ -66,6 +134,17 @@ function placeCat(oriented) {
   shadowFloor.position.copy(ground).add(new THREE.Vector3(0, 0.001, 0));
   stage.setGround(ground);
   stage.scene.add(cat.root, shadowFloor);
+}
+
+if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
+  kot.inject = (e) => {
+    const now = performance.now();
+    if (e.type === 'grab') {
+      handScreen = { x: kot.catScreenRect.x + kot.catScreenRect.w / 2, y: kot.catScreenRect.y };
+      setCarryTarget(handScreen);
+      applyActions(brain.handle({ type: 'grab' }, now));
+    } else handleEvent(e, now);
+  };
 }
 
 const start = showStartScreen(ui, () => {
@@ -96,13 +175,21 @@ start.done.then(async (all) => {
 stage.onFrame((dt, now) => {
   kot.frames++;
   if (!cat || !brain || brain.state === 'hidden') return;
-  if (tracker) onGestures(classifier.update(tracker.detect(video, now), now));
+  if (tracker) {
+    const frame = tracker.detect(video, now);
+    if (frame) handScreen = toScreen(frame.landmarks[9]);
+    onGestures(classifier.update(frame, now), now);
+  }
   applyActions(brain.tick(now));
   animator.update(dt);
   const want = look.target === 'none' ? 0 : 1;
   look.weight += (want - look.weight) * Math.min(1, dt * 4);
-  if (look.target === 'camera') stage.camera.getWorldPosition(look.point);
-  applyLook(cat.bones, look.point, look.weight);
+  const vel = stepCarry(dt, now);
+  if (look.target === 'camera' || !handScreen) stage.camera.getWorldPosition(look.point);
+  else look.point.copy(stage.screenToPlanePoint(handScreen, catDepth()));
+  applyLook(cat.bones, look.point, look.weight * (1 - carry.weight * 0.5));
+  applyDangle(cat.bones, { vel, t: now / 1000, weight: carry.weight });
+  kot.catHeight = cat.root.position.y - ground.y;
   kot.catScreenRect = stage.projectRect(cat.root);
   kot.clip = animator.current();
 });

@@ -19,7 +19,7 @@ export async function start(page) {
   await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
   await page.click('#start');
   await page.waitForFunction(() => window.__kot?.mode && window.__kot.frames > 5, null, { timeout: 20000 });
-  await page.waitForTimeout(1600); // entrance jump
+  await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 15000 }); // entrance done
 }
 
 test('strona się ładuje i rysuje kota', async ({ page }) => {
@@ -73,4 +73,23 @@ test('tracker startuje bez błędów', async ({ page }) => {
   await start(page);
   await page.waitForFunction(() => window.__kot.handTracker === 'ready', null, { timeout: 30000 });
   expect(await page.evaluate(() => window.__kot.handTracker)).toBe('ready');
+});
+
+test('mózg steruje kotem', async ({ page }) => {
+  await page.goto('/?test');
+  await start(page);
+  await page.evaluate(() => window.__kot.inject({ type: 'open_palm' }));
+  expect(await page.evaluate(() => window.__kot.state)).toBe('trick');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__kot.clip)).toBe('sit');
+  await page.waitForTimeout(2500);
+  // grab, move, release -> lands back in idle
+  await page.evaluate(() => window.__kot.inject({ type: 'grab' }));
+  expect(await page.evaluate(() => window.__kot.state)).toBe('carried');
+  await page.evaluate(() => window.__kot.inject({ type: 'pinch_move', point: { x: 0.6, y: 0.5 } }));
+  await page.waitForTimeout(400);
+  const lifted = await page.evaluate(() => window.__kot.catHeight);
+  expect(lifted).toBeGreaterThan(0.02);
+  await page.evaluate(() => window.__kot.inject({ type: 'release' }));
+  await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 5000 });
 });
