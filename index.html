@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#1d1640">
+  <title>Kot AR</title>
+  <style>
+    html,body{margin:0;height:100%;background:#1d1640;overflow:hidden;font:16px/1.4 system-ui,-apple-system,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
+    #cam,#scene{position:fixed;inset:0;width:100%;height:100%}
+    #cam{object-fit:cover;background:#1d1640}
+    #scene{display:block}
+    #ui{position:fixed;inset:0;pointer-events:none}
+    #ui > *{pointer-events:auto}
+  </style>
+</head>
+<body>
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="scene"></canvas>
+  <div id="ui"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

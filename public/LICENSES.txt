@@ -1,0 +1,9 @@
+Kot AR - zasoby i licencje
+==========================
+
+models/kot.glb
+  Vuena - "Cute Pets & Wildlife" (darmowa próbka, v3.1), CC0 1.0
+  https://vuena.itch.io/blocky-pets-wildlife
+  https://github.com/Vuena/free-low-poly-animals-cc0
+
+Biblioteki: three.js (MIT), MediaPipe Tasks Vision (Apache-2.0).
