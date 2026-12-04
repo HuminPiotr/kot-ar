@@ -13,7 +13,9 @@ const hud = document.querySelector('#hud');
 const dots = document.querySelector('#dots');
 const dctx = dots.getContext('2d');
 const stats = { status: 'czekam', fps: 0, handRuns: 0, handHz: 0, hand: '-', gesture: '-', placed: false, flip: false, scale: '?', model: 'ładuję', tap: '-', dist: '-' };
+let compact = true; // tap the box to show all numbers
 const showHud = () => {
+  if (compact) { hud.textContent = `${stats.fps.toFixed(0)} kl/s · dłonie ${stats.handHz.toFixed(0)}/s · ${stats.placed ? 'kot stoi' : 'stuknij w stół'}${stats.model === 'ok' ? '' : ' · model: ' + stats.model}`; return; }
   hud.textContent = `kamera: ${stats.status}\nrender: ${stats.fps.toFixed(0)} kl/s\ndłonie: ${stats.handHz.toFixed(1)} /s\ndłoń: ${stats.hand}  gest: ${stats.gesture}\nkot: ${stats.placed ? 'stoi' : 'stuknij w stół'}  model: ${stats.model}\nstuknięcie: ${stats.tap}  odl.: ${stats.dist}\nśledzenie: ${stats.scale}`;
 };
 
@@ -126,9 +128,15 @@ go.addEventListener('click', async (ev) => {
       onTrackingStatus: ({ status, reason }) => { stats.scale = `${status}${reason ? ' / ' + reason : ''}`; },
     },
   ]);
-  XR8.run({ canvas: document.querySelector('#xr') });
+  // Full-window canvas (what XRExtras.FullWindowCanvas does): without it the camera
+  // picture is drawn into the canvas's default 300×150 pixels.
+  const canvas = document.querySelector('#xr');
+  const fit = () => { const r = Math.min(devicePixelRatio, 2); canvas.width = Math.round(innerWidth * r); canvas.height = Math.round(innerHeight * r); };
+  fit(); addEventListener('resize', fit);
+  XR8.run({ canvas });
   createHandTracker({ ...MP, maxFps: 12 }).then((t) => { tracker = t; }, (e) => { stats.hand = 'błąd: ' + e.message; });
   // double-tap the HUD to flip the landmark overlay if it is upside down
   hud.addEventListener('dblclick', () => { stats.flip = !stats.flip; });
+  hud.addEventListener('click', () => { compact = !compact; showHud(); });
 });
 showHud();
