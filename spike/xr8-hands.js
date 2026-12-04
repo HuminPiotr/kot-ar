@@ -15,7 +15,7 @@ const dctx = dots.getContext('2d');
 const stats = { status: 'czekam', fps: 0, handRuns: 0, handHz: 0, hand: '-', gesture: '-', placed: false, flip: false, scale: '?', model: 'ładuję', tap: '-', dist: '-' };
 let compact = true; // tap the box to show all numbers
 const showHud = () => {
-  if (compact) { hud.textContent = `${stats.fps.toFixed(0)} kl/s · dłonie ${stats.handHz.toFixed(0)}/s · ${stats.placed ? 'kot stoi' : 'stuknij w stół'}${stats.model === 'ok' ? '' : ' · model: ' + stats.model}`; return; }
+  if (compact) { hud.textContent = `${stats.fps.toFixed(0)} kl/s · dłonie ${stats.handHz.toFixed(0)}/s · ${stats.placed ? 'kot: ' + stats.tap : 'stuknij w stół'}${stats.model === 'ok' ? '' : ' · model: ' + stats.model}`; return; }
   hud.textContent = `kamera: ${stats.status}\nrender: ${stats.fps.toFixed(0)} kl/s\ndłonie: ${stats.handHz.toFixed(1)} /s\ndłoń: ${stats.hand}  gest: ${stats.gesture}\nkot: ${stats.placed ? 'stoi' : 'stuknij w stół'}  model: ${stats.model}\nstuknięcie: ${stats.tap}  odl.: ${stats.dist}\nśledzenie: ${stats.scale}`;
 };
 
@@ -101,23 +101,37 @@ go.addEventListener('click', async (ev) => {
           cat.visible = true; stats.placed = true;
           stats.tap = how; stats.dist = camera.position.distanceTo(p).toFixed(2) + ' m';
         };
+        // Points found on the table beat the estimated surface: 8th Wall's
+        // ESTIMATED_SURFACE is the *floor*, so a table tap without points lands under it.
+        const nearestPoint = (x, y) => {
+          for (const r of [0, 0.02, 0.04, 0.07]) {           // widen the search around the tap
+            const offs = r === 0 ? [[0, 0]] : [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]];
+            const hits = offs.flatMap(([dx, dy]) => XR8.XrController.hitTest(x + dx, y + dy, ['FEATURE_POINT']));
+            if (hits.length) {
+              hits.sort((a, b) => a.distance - b.distance);  // the front-most surface under the finger
+              return { hit: hits[0], r };
+            }
+          }
+          return null;
+        };
         addEventListener('pointerdown', (e) => {
           if (e.target === hud) return;
           const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
-          const hits = XR8.XrController.hitTest(x, y, ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE']);
-          if (hits.length) {
-            const h = hits[0];
-            place(new THREE.Vector3(h.position.x, h.position.y, h.position.z), `${h.type} (${hits.length})`);
+          const found = nearestPoint(x, y);
+          if (found) {
+            const p = found.hit.position;
+            place(new THREE.Vector3(p.x, p.y, p.z), found.r === 0 ? 'punkt na stole' : 'punkt obok stuknięcia');
             return;
           }
-          // no hit: put the cat where the tap ray meets the estimated floor (y = 0),
-          // or 0.5 m ahead if the ray points up
+          const surf = XR8.XrController.hitTest(x, y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']);
+          if (surf.length) {
+            const p = surf[0].position;
+            place(new THREE.Vector3(p.x, p.y, p.z), surf[0].type === 'DETECTED_SURFACE' ? 'wykryta powierzchnia' : 'podłoga (brak punktów)');
+            return;
+          }
           const ray = new THREE.Raycaster();
           ray.setFromCamera(new THREE.Vector2(x * 2 - 1, -y * 2 + 1), camera);
-          const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-          const p = new THREE.Vector3();
-          if (ray.ray.intersectPlane(floor, p) && p.distanceTo(camera.position) < 5) place(p, 'brak trafień → podłoga');
-          else place(camera.position.clone().addScaledVector(ray.ray.direction, 0.5), 'brak trafień → 0,5 m');
+          place(camera.position.clone().addScaledVector(ray.ray.direction, 0.5), 'brak trafień → 0,5 m');
         });
       },
       onUpdate: () => {
