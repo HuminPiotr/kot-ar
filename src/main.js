@@ -15,6 +15,9 @@ import { createHandTracker } from './hands/handTracker.js';
 import { createGestureClassifier } from './hands/gestures.js';
 import { createGestureIndicator } from './ui/gestureIndicator.js';
 import { createTouchFallback } from './ui/touchFallback.js';
+import { createOnboarding, renderOnboarding } from './ui/onboarding.js';
+import { createPerfGuard } from './perf/perfGuard.js';
+import { createAppearBurst } from './fx/appearBurst.js';
 
 const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null, handTracker: 'off', lastGesture: null });
 
@@ -33,9 +36,38 @@ let tracker = null;
 const classifier = createGestureClassifier();
 const indicator = createGestureIndicator(ui);
 
+let perf = null;            // starts watching once hand tracking runs
+let perfFrom = Infinity;     // grace period after the model starts
+const onboarding = createOnboarding();
+let onboardingView = null;
+const burst = createAppearBurst(stage.scene);
+let shake = -1;              // seconds since landing, for the shake-off
+
+function onboardingEvent(type) {
+  if (onboarding.onEvent(type)) onboardingView?.refresh();
+}
+
+// Slow phone: stop hand tracking and keep the demo smooth on touch.
+function degradeToTouch() {
+  tracker = null; perf = null;
+  kot.handTracker = 'off';
+  kot.mode = 'touch';
+  onboarding.skip(); onboardingView?.refresh();
+  const t = document.createElement('div');
+  t.textContent = 'Tryb dotykowy: przeciągnij kota palcem';
+  t.setAttribute('style', 'position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);background:#1d1640d9;color:#fff;border-radius:999px;padding:8px 14px;font:600 14px system-ui,-apple-system,sans-serif;transition:opacity .4s');
+  ui.append(t);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, 3500);
+}
+
 function startHands() {
   kot.handTracker = 'loading';
-  createHandTracker(MP).then((t) => { tracker = t; kot.handTracker = 'ready'; },
+  createHandTracker(MP).then((t) => {
+    if (kot.mode === 'touch') return; // already degraded while loading
+    tracker = t; kot.handTracker = 'ready';
+    perf = createPerfGuard(); perfFrom = performance.now() + 2000;
+    onboardingView = renderOnboarding(ui, onboarding);
+  },
     (e) => { kot.handTracker = 'error'; console.warn('hand tracking unavailable', e); });
 }
 
@@ -62,6 +94,7 @@ function setCarryTarget(screenPx) {
 function handleEvent(e, now) {
   kot.lastGesture = e.type;
   indicator.show(e.type);
+  onboardingEvent(e.type);
   if (e.point) handScreen = toScreen(e.point);
   if (e.type === 'pinch_start') {
     if (kot.catScreenRect && isNearCat(handScreen, kot.catScreenRect) && brain.state !== 'hidden') {
@@ -94,6 +127,8 @@ function stepCarry(dt, now) {
       shadowFloor.position.set(p.x, ground.y + 0.001, p.z);
       stage.setGround(p);
       applyActions(brain.handle({ type: 'landed' }, now));
+      shake = 0;
+      animator.play('jump', { then: 'idle', startAt: 0.55 }); // landing part of the jump
     }
   }
   const vel = p.clone().sub(prev).divideScalar(Math.max(dt, 1e-3));
@@ -138,6 +173,11 @@ function placeCat(oriented) {
 }
 
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
+  kot.simulateFps = (fps, ms) => {
+    perf = createPerfGuard(); perfFrom = 0;
+    const end = performance.now();
+    for (let t = end - ms; t <= end; t += 1000 / fps) perf.frame(t);
+  };
   kot.inject = (e) => {
     const now = performance.now();
     if (e.type === 'grab') {
@@ -170,11 +210,12 @@ start.done.then(async (all) => {
   document.body.classList.toggle('nocamera', mode !== 'camera');
   placeCat(oriented);
   applyActions(brain.handle({ type: 'appear' }, performance.now()));
+  burst.fire(ground);
   if (mode === 'camera') startHands();
   createTouchFallback(ui, {
     isOnCat: (p) => !!kot.catScreenRect && isNearCat(p, kot.catScreenRect, 0.15),
-    onMenu: (action) => applyActions(brain.handle({ type: 'menu', action }, performance.now())),
-    onDragStart: (p) => { handScreen = p; setCarryTarget(p); applyActions(brain.handle({ type: 'grab' }, performance.now())); },
+    onMenu: (action) => { onboardingEvent(`menu:${action}`); applyActions(brain.handle({ type: 'menu', action }, performance.now())); },
+    onDragStart: (p) => { onboardingEvent('grab'); handScreen = p; setCarryTarget(p); applyActions(brain.handle({ type: 'grab' }, performance.now())); },
     onDragMove: (p) => { handScreen = p; if (carry.on) setCarryTarget(p); },
     onDragEnd: () => applyActions(brain.handle({ type: 'release' }, performance.now())),
     onTapCat: () => applyActions(brain.handle({ type: 'tap_cat' }, performance.now())),
@@ -184,6 +225,10 @@ start.done.then(async (all) => {
 stage.onFrame((dt, now) => {
   kot.frames++;
   if (!cat || !brain || brain.state === 'hidden') return;
+  if (perf && now > perfFrom) {
+    if (perf.shouldDegrade()) degradeToTouch();
+    else perf.frame(now);
+  }
   if (tracker) {
     const frame = tracker.detect(video, now);
     if (frame) handScreen = toScreen(frame.landmarks[9]);
@@ -194,6 +239,12 @@ stage.onFrame((dt, now) => {
   const want = look.target === 'none' ? 0 : 1;
   look.weight += (want - look.weight) * Math.min(1, dt * 4);
   const vel = stepCarry(dt, now);
+  cat.root.scale.setScalar(burst.update(dt));
+  if (shake >= 0) { // quick shake-off after landing
+    shake += dt;
+    cat.root.rotation.z += Math.sin(shake * 40) * 0.12 * Math.max(0, 1 - shake / 0.5);
+    if (shake > 0.5) shake = -1;
+  }
   if (look.target === 'camera' || !handScreen) stage.camera.getWorldPosition(look.point);
   else look.point.copy(stage.screenToPlanePoint(handScreen, catDepth()));
   applyLook(cat.bones, look.point, look.weight * (1 - carry.weight * 0.5));

@@ -116,3 +116,11 @@ test('przeciągnięcie kota palcem', async ({ page }) => {
   await page.mouse.up();
   await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 5000 });
 });
+
+test('wolny telefon przechodzi w tryb dotykowy', async ({ page }) => {
+  await page.goto('/?test');
+  await start(page);
+  await page.evaluate(() => window.__kot.simulateFps(15, 3500));
+  await page.waitForFunction(() => window.__kot.mode === 'touch', null, { timeout: 5000 });
+  expect(await page.evaluate(() => window.__kot.handTracker)).toBe('off');
+});
