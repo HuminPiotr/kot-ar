@@ -36,6 +36,16 @@ export function pickHit(hitTest, x, y, { allowSurface = false, prefer = 'points'
   return allowSurface ? surface() : null;
 }
 
+// Where a ray from the camera meets the floor (y = 0 in 8th Wall's 'responsive' scale),
+// within [minM, maxM] of the camera; null when it points up or too far.
+export function rayToFloor(origin, dir, { minM = 0.6, maxM = 4 } = {}) {
+  if (dir.y >= -1e-6) return null;
+  const t = -origin.y / dir.y;
+  const p = { x: origin.x + dir.x * t, y: 0, z: origin.z + dir.z * t };
+  const d = Math.hypot(p.x - origin.x, p.y - origin.y, p.z - origin.z);
+  return d >= minM && d <= maxM ? p : null;
+}
+
 export function xr8Loaded(timeoutMs = 10000) {
   return new Promise((res) => {
     if (window.XR8) return res(true);

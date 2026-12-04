@@ -19,7 +19,7 @@ import { createOnboarding, renderOnboarding } from './ui/onboarding.js';
 import { createPerfGuard } from './perf/perfGuard.js';
 import { createAppearBurst } from './fx/appearBurst.js';
 import { withTimeout } from './util/timeout.js';
-import { xr8Loaded, xr8Supported, startXr8, pickHit } from './ar/xr8Source.js';
+import { xr8Loaded, xr8Supported, startXr8, rayToFloor } from './ar/xr8Source.js';
 
 window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
 
@@ -276,29 +276,35 @@ function enterSlam(xr) {
 
   const hint = document.createElement('div');
   hint.className = 'slam-hint';
-  hint.textContent = 'Wyceluj w podłogę 1–2 m przed sobą i stuknij';
+  hint.textContent = 'Wyceluj kółkiem w podłogę 1–2 m przed sobą i stuknij';
   ui.append(hint);
-  let misses = 0;
-  const since = performance.now();
+
+  // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
+  // with the same three.js camera that draws the cat, so the cat lands exactly on the ring.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.11, 0.14, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xff9a3d, transparent: true, opacity: 0.9, depthTest: false }),
+  );
+  ring.visible = false;
+  stage.scene.add(ring);
+  const ray = new THREE.Raycaster();
+  let aim = null;
+  stage.onFrame((dt, now) => {
+    if (!ring.parent) return;
+    ray.setFromCamera(new THREE.Vector2(0, -(0.62 * 2 - 1)), stage.camera);
+    aim = rayToFloor(ray.ray.origin, ray.ray.direction, { minM: SLAM.minM, maxM: SLAM.maxM });
+    ring.visible = !!aim;
+    if (aim) { ring.position.set(aim.x, 0.002, aim.z); ring.scale.setScalar(1 + 0.06 * Math.sin(now / 180)); }
+    kot.aim = aim ? 'floor' : 'none';
+  });
+
   const onTap = (e) => {
     if (e.target.closest?.('button, [data-action]')) return;
-    // Until tracking is NORMAL the depth (so the cat's size) is a guess; give up waiting after 8 s.
-    if (xr.tracking() !== 'NORMAL' && performance.now() - since < 4000) {
-      hint.textContent = 'Jeszcze chwilę – powoli przesuń telefon w bok';
-      return;
-    }
-    const from = xr.camera.getWorldPosition(new THREE.Vector3());
-    const hit = pickHit(xr.hitTest, e.clientX / innerWidth, e.clientY / innerHeight,
-      { prefer: 'surface', allowSurface: true, from, minM: SLAM.minM, maxM: SLAM.maxM });
-    if (!hit) {
-      misses++;
-      hint.textContent = 'Stuknij w podłogę bliżej – 1–2 m przed sobą';
-      return;
-    }
+    if (!aim) { hint.textContent = 'Opuść telefon – kółko musi leżeć na podłodze 1–2 m przed tobą'; return; }
     removeEventListener('pointerdown', onTap);
     hint.remove();
-    kot.slamHit = hit.how;
-    placeCatAt(new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z));
+    stage.scene.remove(ring);
+    placeCatAt(new THREE.Vector3(aim.x, 0, aim.z));
     catAppears();
     startHands();
     setupTouch();
