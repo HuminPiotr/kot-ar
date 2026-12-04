@@ -127,3 +127,20 @@ describe('menu dotykowe a śpiący kot', () => {
     expect(b.state).toBe('trick');
   });
 });
+
+describe('leżący kot nie kręci głową', () => {
+  it('pięść (padnij) wyłącza śledzenie wzrokiem', () => {
+    const b = awake();
+    expect(b.handle({ type: 'fist' }, 2000)).toContainEqual({ type: 'look', target: 'none' });
+  });
+  it('dłoń przed leżącym kotem nie włącza patrzenia', () => {
+    const b = awake();
+    b.handle({ type: 'fist' }, 2000);
+    expect(b.handle({ type: 'hand_enter' }, 2100)).not.toContainEqual({ type: 'look', target: 'hand' });
+  });
+  it('następna sztuczka znowu patrzy w kamerę', () => {
+    const b = awake();
+    b.handle({ type: 'fist' }, 2000);
+    expect(b.handle({ type: 'open_palm' }, 3500)).toContainEqual({ type: 'look', target: 'camera' });
+  });
+});

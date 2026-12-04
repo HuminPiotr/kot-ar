@@ -10,9 +10,9 @@ const sound = (name) => ({ type: 'sound', name });
 const look = (target) => ({ type: 'look', target });
 
 const TRICKS = {
-  sit: () => [play('sit', false, 'idle'), sound('blip')],
-  play_dead: () => [play('death'), sound('blip')],
-  meow: () => [play('call', false, 'idle'), sound('meow')],
+  sit: () => [play('sit', false, 'idle'), sound('blip'), look('camera')],
+  play_dead: () => [play('death'), sound('blip'), look('none')], // lying still: no head tracking
+  meow: () => [play('call', false, 'idle'), sound('meow'), look('camera')],
 };
 const GESTURE_TRICK = { open_palm: 'sit', fist: 'play_dead', wave: 'meow' };
 
@@ -20,6 +20,7 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
   const dur = (clip) => (durations[clip] ?? 1) * 1000;
   let lastInput = nowMs;
   let busyUntil = Infinity; // when the current one-shot clip hands back to idle
+  let lying = false;        // playing dead: keep the head still
 
   const brain = {
     state: 'hidden',
@@ -35,6 +36,7 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
       }
 
       lastInput = now;
+      if (input.type === 'grab' || input.type === 'tap_cat' || input.type === 'menu' || GESTURE_TRICK[input.type]) lying = false;
 
       if (input.type === 'grab') {
         if (s === 'carried') return [];
@@ -56,8 +58,8 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
         return [play('jump', false, 'idle'), sound('purr')];
       }
 
-      if (input.type === 'hand_enter') return s === 'sleeping' ? [] : [look('hand')];
-      if (input.type === 'hand_leave') return s === 'sleeping' ? [] : [look('camera')];
+      if (input.type === 'hand_enter') return s === 'sleeping' || lying ? [] : [look('hand')];
+      if (input.type === 'hand_leave') return s === 'sleeping' || lying ? [] : [look('camera')];
 
       const trick = input.type === 'menu' ? input.action : GESTURE_TRICK[input.type];
 
@@ -80,6 +82,7 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
         if (s === 'appearing') return [];
         brain.state = 'trick';
         busyUntil = trick === 'play_dead' ? Infinity : now + dur(trick === 'sit' ? 'sit' : 'call');
+        lying = trick === 'play_dead';
         return TRICKS[trick]();
       }
       if (input.type === 'tap_cat') return [play('idle_alt', false, 'idle'), sound('purr')];
