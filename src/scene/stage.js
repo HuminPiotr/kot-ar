@@ -2,44 +2,17 @@
 import * as THREE from 'three';
 import { coverFovY } from './fov.js';
 
-// `fovDeg`: camera angle across the longer side of the picture; `videoSize()` gives
-// the camera picture size (0×0 before it starts) so the 3D view matches the crop.
-export function createStage(canvas, { fovDeg, videoSize = () => ({ w: 0, h: 0 }) }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Lights, shadow and screen<->world helpers for any scene + camera
+// (stage 1's own renderer, or the 8th Wall scene in stage 2).
+export function stageFrom({ scene, camera, renderer, onFrame, resize = () => {}, stop = () => {} }) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(fovDeg, 1, 0.01, 20);
-  scene.add(camera);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8e86b8, 2.1));
   const sun = new THREE.DirectionalLight(0xffffff, 2.3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -0.3, right: 0.3, top: 0.3, bottom: -0.3, near: 0.01, far: 3 });
   scene.add(sun, sun.target);
-
-  const callbacks = [];
-  let last = performance.now();
-  renderer.setAnimationLoop((now) => {
-    const dt = Math.min((now - last) / 1000, 0.05);
-    last = now;
-    for (const cb of callbacks) cb(dt, now);
-    renderer.render(scene, camera);
-  });
-
-  function resize() {
-    const w = innerWidth, h = innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    const v = videoSize();
-    camera.fov = coverFovY({ videoW: v.w, videoH: v.h, screenW: w, screenH: h, longSideFovDeg: fovDeg });
-    camera.updateProjectionMatrix();
-  }
-  addEventListener('resize', resize);
-  resize();
 
   // Light and shadow follow a point on the "floor".
   function setGround(point) {
@@ -64,11 +37,48 @@ export function createStage(canvas, { fovDeg, videoSize = () => ({ w: 0, h: 0 })
   function screenToPlanePoint(px, distanceM) {
     const ndc = new THREE.Vector3((px.x / innerWidth) * 2 - 1, -(px.y / innerHeight) * 2 + 1, 0.5);
     ndc.unproject(camera);
-    const dir = ndc.sub(camera.position).normalize();
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const pos = camera.getWorldPosition(new THREE.Vector3());
+    const dir = ndc.sub(pos).normalize();
+    const fwd = camera.getWorldDirection(new THREE.Vector3());
     const t = distanceM / Math.max(dir.dot(fwd), 1e-3);
-    return camera.position.clone().addScaledVector(dir, t);
+    return pos.addScaledVector(dir, t);
   }
 
-  return { resize, scene, camera, renderer, onFrame: (cb) => callbacks.push(cb), projectRect, screenToPlanePoint, setGround };
+  return { resize, stop, scene, camera, renderer, onFrame, projectRect, screenToPlanePoint, setGround };
+}
+
+// Stage 1: own transparent renderer over the <video>.
+// `fovDeg`: camera angle across the longer side of the picture; `videoSize()` gives
+// the camera picture size (0×0 before it starts) so the 3D view matches the crop.
+export function createStage(canvas, { fovDeg, videoSize = () => ({ w: 0, h: 0 }) }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(fovDeg, 1, 0.01, 20);
+  scene.add(camera);
+
+  const callbacks = [];
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    for (const cb of callbacks) cb(dt, now);
+    renderer.render(scene, camera);
+  });
+
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    const v = videoSize();
+    camera.fov = coverFovY({ videoW: v.w, videoH: v.h, screenW: w, screenH: h, longSideFovDeg: fovDeg });
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const stop = () => { renderer.setAnimationLoop(null); removeEventListener('resize', resize); };
+  return stageFrom({ scene, camera, renderer, onFrame: (cb) => callbacks.push(cb), resize, stop });
 }

@@ -167,3 +167,11 @@ test('brak modelu dłoni → tryb dotykowy z komunikatem', async ({ page }) => {
   await page.waitForFunction(() => window.__kot.mode === 'touch', null, { timeout: 30000 });
   await expect(page.getByText('Tryb dotykowy')).toBeVisible();
 });
+
+test('bez wsparcia SLAM wraca do etapu 1', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  expect(await page.evaluate(() => window.__kot.slam)).toBe('unsupported');
+  expect(await page.evaluate(() => window.__kot.mode)).not.toBe('slam');
+  expect(await catPixelRatio(page)).toBeGreaterThan(0.02);
+});

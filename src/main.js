@@ -1,7 +1,7 @@
 // Kot AR — wires camera, scene, cat, brain and sound together.
 import * as THREE from 'three';
-import { CAT, CAMERA_FOV_DEG, MP } from './config.js';
-import { createStage } from './scene/stage.js';
+import { CAT, CAMERA_FOV_DEG, MP, XR_FLIP_PIXELS } from './config.js';
+import { createStage, stageFrom } from './scene/stage.js';
 import { startOrientation } from './scene/orientation.js';
 import { startRearCamera } from './camera/cameraSource.js';
 import { loadCat } from './cat/catModel.js';
@@ -19,12 +19,15 @@ import { createOnboarding, renderOnboarding } from './ui/onboarding.js';
 import { createPerfGuard } from './perf/perfGuard.js';
 import { createAppearBurst } from './fx/appearBurst.js';
 import { withTimeout } from './util/timeout.js';
+import { xr8Loaded, xr8Supported, startXr8, pickHit } from './ar/xr8Source.js';
 
-const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null, handTracker: 'off', lastGesture: null });
+window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
+
+const kot = (window.__kot = { ready: false, slam: 'off', mode: null, state: 'hidden', frames: 0, catScreenRect: null, handTracker: 'off', lastGesture: null });
 
 const video = document.querySelector('#cam');
 const ui = document.querySelector('#ui');
-const stage = createStage(document.querySelector('#scene'), {
+let stage = createStage(document.querySelector('#scene'), {
   fovDeg: CAMERA_FOV_DEG,
   videoSize: () => ({ w: video.videoWidth, h: video.videoHeight }),
 });
@@ -46,7 +49,7 @@ let perf = null;            // starts watching once hand tracking runs
 let perfFrom = Infinity;     // grace period after the model starts
 const onboarding = createOnboarding();
 let onboardingView = null;
-const burst = createAppearBurst(stage.scene);
+let burst = createAppearBurst(stage.scene);
 let shake = -1;              // seconds since landing, for the shake-off
 
 function onboardingEvent(type) {
@@ -90,13 +93,15 @@ const ground = new THREE.Vector3();
 const carry = { on: false, falling: false, weight: 0, target: new THREE.Vector3(), vel: new THREE.Vector3(), yv: 0, tilt: new THREE.Vector2() };
 let handScreen = null; // last hand position on screen (px)
 
+// Where hand tracking gets its frames: the <video> (stage 1) or 8th Wall's copies (stage 2).
+let handSource = video;
 function toScreen(pt) {
-  const vw = video.videoWidth || innerWidth, vh = video.videoHeight || innerHeight;
+  const vw = handSource.videoWidth || handSource.width || innerWidth, vh = handSource.videoHeight || handSource.height || innerHeight;
   return videoToScreen(pt, { w: vw, h: vh }, { w: innerWidth, h: innerHeight });
 }
 function catDepth() {
-  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(stage.camera.quaternion);
-  return Math.max(0.15, cat.root.position.clone().sub(stage.camera.position).dot(fwd));
+  const fwd = stage.camera.getWorldDirection(new THREE.Vector3());
+  return Math.max(0.15, cat.root.position.clone().sub(stage.camera.getWorldPosition(new THREE.Vector3())).dot(fwd));
 }
 // The cat hangs under the fingers: its feet sit ~85% of its height below them.
 function setCarryTarget(screenPx) {
@@ -175,9 +180,12 @@ function applyActions(actions) {
 // whatever the field of view; with sensors this lands on the real floor/table.
 function placeCat() {
   const px = { x: innerWidth / 2, y: innerHeight * 0.62 };
-  ground.copy(stage.screenToPlanePoint(px, CAT.distanceM));
+  placeCatAt(stage.screenToPlanePoint(px, CAT.distanceM));
+}
+function placeCatAt(point) {
+  ground.copy(point);
   cat.root.position.copy(ground);
-  const toCam = stage.camera.position.clone().sub(ground);
+  const toCam = stage.camera.getWorldPosition(new THREE.Vector3()).sub(ground);
   cat.root.rotation.set(0, Math.atan2(toCam.x, toCam.z), 0);
   shadowFloor.position.copy(ground).add(new THREE.Vector3(0, 0.001, 0));
   stage.setGround(ground);
@@ -215,16 +223,31 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pointerdown', () => sounds.resume(), { passive: true });
 
-const start = showStartScreen(ui, () => {
-  // Everything that needs the tap itself (iOS) starts here.
-  sounds.unlock(); // not awaited: a silent cat still appears
+// Stage 1: own camera <video>, cat at a fixed spot on screen.
+function startStage1() {
   const orient = startOrientation(stage.camera);
   const camera = startRearCamera(video, { onLost: cameraLost }).then(() => 'camera', () => 'nocamera');
   // Only the camera decides the mode; a sensor prompt that never answers mustn't block the cat.
   return camera.then(async (mode) => [mode, await withTimeout(orient, 1500, false)]);
+}
+
+const start = showStartScreen(ui, () => {
+  // Everything that needs the tap itself (iOS) starts here.
+  sounds.unlock(); // not awaited: a silent cat still appears
+  if (!xr8Supported()) { kot.slam = 'unsupported'; return startStage1(); }
+  // Stage 2: 8th Wall finds the real table; if it can't start, fall back to stage 1.
+  kot.slam = 'starting';
+  const xrCanvas = Object.assign(document.createElement('canvas'), { id: 'xr' });
+  document.body.prepend(xrCanvas);
+  return startXr8({ canvas: xrCanvas, flipPixels: XR_FLIP_PIXELS }).then((xr) => ['slam', xr], (e) => {
+    console.warn('8th Wall unavailable, stage 1', e);
+    kot.slam = 'failed';
+    xrCanvas.remove();
+    return startStage1();
+  });
 });
 
-loadCat(CAT).then((c) => {
+Promise.all([loadCat(CAT), xr8Loaded()]).then(([c]) => {
   cat = c;
   animator = createCatAnimator(cat.root, cat.clips);
   brain = createCatBrain(performance.now());
@@ -232,14 +255,64 @@ loadCat(CAT).then((c) => {
   start.enable();
 });
 
+function catAppears() {
+  applyActions(brain.handle({ type: 'appear' }, performance.now()));
+  burst.fire(ground);
+}
+
+// Stage 2: switch to the 8th Wall scene and wait for a tap on the table.
+function enterSlam(xr) {
+  kot.mode = 'slam'; kot.slam = 'running';
+  stage.stop();
+  document.body.classList.add('slam');
+  stage = stageFrom(xr);
+  burst = createAppearBurst(stage.scene);
+  handSource = xr.handCanvas;
+  stage.onFrame(frameLoop);
+
+  const hint = document.createElement('div');
+  hint.className = 'slam-hint';
+  hint.textContent = 'Powoli przesuń telefon nad stołem, potem stuknij w stół';
+  ui.append(hint);
+  let misses = 0;
+  const since = performance.now();
+  const onTap = (e) => {
+    if (e.target.closest?.('button, [data-action]')) return;
+    // Until tracking is NORMAL the depth (so the cat's size) is a guess; give up waiting after 8 s.
+    if (xr.tracking() !== 'NORMAL' && performance.now() - since < 8000) {
+      hint.textContent = 'Jeszcze chwilę – powoli przesuwaj telefon w bok nad stołem';
+      return;
+    }
+    const from = xr.camera.getWorldPosition(new THREE.Vector3());
+    const hit = pickHit(xr.hitTest, e.clientX / innerWidth, e.clientY / innerHeight, { allowSurface: misses >= 2, from });
+    if (!hit) {
+      misses++;
+      hint.textContent = 'Nie widzę tu stołu – celuj w stół 30–100 cm od telefonu i stuknij jeszcze raz';
+      return;
+    }
+    removeEventListener('pointerdown', onTap);
+    hint.remove();
+    kot.slamHit = hit.how;
+    placeCatAt(new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z));
+    catAppears();
+    startHands();
+    setupTouch();
+  };
+  addEventListener('pointerdown', onTap);
+}
+
 start.done.then(async (all) => {
-  const [mode] = await all;
+  const [mode, xr] = await all;
+  if (mode === 'slam') { enterSlam(xr); return; }
   kot.mode = mode;
   document.body.classList.toggle('nocamera', mode !== 'camera');
   placeCat();
-  applyActions(brain.handle({ type: 'appear' }, performance.now()));
-  burst.fire(ground);
+  catAppears();
   if (mode === 'camera') startHands();
+  setupTouch();
+});
+
+function setupTouch() {
   createTouchFallback(ui, {
     isOnCat: (p) => !!kot.catScreenRect && isNearCat(p, kot.catScreenRect, 0.15),
     onMenu: (action) => { onboardingEvent(`menu:${action}`); applyActions(brain.handle({ type: 'menu', action }, performance.now())); },
@@ -248,9 +321,26 @@ start.done.then(async (all) => {
     onDragEnd: () => applyActions(brain.handle({ type: 'release' }, performance.now())),
     onTapCat: () => applyActions(brain.handle({ type: 'tap_cat' }, performance.now())),
   });
-});
+}
 
-stage.onFrame((dt, now) => {
+// ?kropki: draws the hand points exactly where the app thinks the hand is.
+let dotsCtx = null;
+if (new URLSearchParams(location.search).has('kropki')) {
+  const c = Object.assign(document.createElement('canvas'), { id: 'dots' });
+  c.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5');
+  document.body.append(c);
+  dotsCtx = c.getContext('2d');
+}
+function drawDots(frame) {
+  const c = dotsCtx.canvas;
+  if (c.width !== innerWidth || c.height !== innerHeight) { c.width = innerWidth; c.height = innerHeight; }
+  dotsCtx.clearRect(0, 0, c.width, c.height);
+  if (!frame) return;
+  dotsCtx.fillStyle = '#ff9a3d';
+  for (const p of frame.landmarks) { const q = toScreen(p); dotsCtx.beginPath(); dotsCtx.arc(q.x, q.y, 4, 0, Math.PI * 2); dotsCtx.fill(); }
+}
+
+function frameLoop(dt, now) {
   kot.frames++;
   if (!cat || !brain || brain.state === 'hidden') return;
   if (perf && now > perfFrom) {
@@ -259,8 +349,9 @@ stage.onFrame((dt, now) => {
   }
   if (tracker?.failed) degradeToTouch();
   if (tracker) {
-    const frame = tracker.detect(video, now);
+    const frame = tracker.detect(handSource, now);
     if (frame) handScreen = toScreen(frame.landmarks[9]);
+    if (dotsCtx) drawDots(frame);
     onGestures(classifier.update(frame, now), now);
   }
   applyActions(brain.tick(now));
@@ -281,4 +372,5 @@ stage.onFrame((dt, now) => {
   kot.catHeight = cat.root.position.y - ground.y;
   kot.catScreenRect = stage.projectRect(cat.root);
   kot.clip = animator.current();
-});
+}
+stage.onFrame(frameLoop);
