@@ -14,6 +14,7 @@ import { showStartScreen } from './ui/startScreen.js';
 import { createHandTracker } from './hands/handTracker.js';
 import { createGestureClassifier } from './hands/gestures.js';
 import { createGestureIndicator } from './ui/gestureIndicator.js';
+import { createTouchFallback } from './ui/touchFallback.js';
 
 const kot = (window.__kot = { ready: false, mode: null, state: 'hidden', frames: 0, catScreenRect: null, handTracker: 'off', lastGesture: null });
 
@@ -170,6 +171,14 @@ start.done.then(async (all) => {
   placeCat(oriented);
   applyActions(brain.handle({ type: 'appear' }, performance.now()));
   if (mode === 'camera') startHands();
+  createTouchFallback(ui, {
+    isOnCat: (p) => !!kot.catScreenRect && isNearCat(p, kot.catScreenRect, 0.15),
+    onMenu: (action) => applyActions(brain.handle({ type: 'menu', action }, performance.now())),
+    onDragStart: (p) => { handScreen = p; setCarryTarget(p); applyActions(brain.handle({ type: 'grab' }, performance.now())); },
+    onDragMove: (p) => { handScreen = p; if (carry.on) setCarryTarget(p); },
+    onDragEnd: () => applyActions(brain.handle({ type: 'release' }, performance.now())),
+    onTapCat: () => applyActions(brain.handle({ type: 'tap_cat' }, performance.now())),
+  });
 });
 
 stage.onFrame((dt, now) => {

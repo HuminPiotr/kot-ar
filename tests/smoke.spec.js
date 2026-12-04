@@ -93,3 +93,26 @@ test('mózg steruje kotem', async ({ page }) => {
   await page.evaluate(() => window.__kot.inject({ type: 'release' }));
   await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 5000 });
 });
+
+test('menu dotykowe wywołuje sztuczki', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  await page.click('#menu-toggle');
+  await page.click('[data-action="play_dead"]');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__kot.clip)).toBe('death');
+});
+
+test('przeciągnięcie kota palcem', async ({ page }) => {
+  await page.goto('/');
+  await start(page);
+  const r = await page.evaluate(() => window.__kot.catScreenRect);
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 20, cy - 60, { steps: 5 });
+  expect(await page.evaluate(() => window.__kot.state)).toBe('carried');
+  await page.mouse.move(cx - 40, cy - 100, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 5000 });
+});
