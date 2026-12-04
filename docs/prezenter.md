@@ -1,6 +1,6 @@
 # Kot AR – ściąga dla prezentera
 
-**Link do demo:** _(wpisany po pierwszej publikacji na Netlify)_
+**Link do demo:** https://kot-chowaniec.netlify.app/?pokaz
 Na pokaz dopisz do linku `?pokaz` – wtedy znika mały napis z rozpoznanym gestem.
 
 ## Przed pokazem (dzień wcześniej)
