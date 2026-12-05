@@ -83,13 +83,19 @@ describe('shouldFollow', () => {
 
 describe('legToward (do skarbu)', () => {
   const h = 0.6;
-  it('daleko: odcinek 3h, nie ostatni', () => {
+  it('daleko: odcinek 2h (kot nie odchodzi za daleko), nie ostatni', () => {
     const r = legToward({ cat: { x: 0, z: 0 }, target: { x: 0, z: -10 * h }, h });
-    expect(r.z).toBeCloseTo(-3 * h); expect(r.x).toBeCloseTo(0); expect(r.final).toBe(false);
+    expect(r.z).toBeCloseTo(-2 * h); expect(r.x).toBeCloseTo(0); expect(r.final).toBe(false);
   });
-  it('blisko: staje 0,9h przed celem, ostatni', () => {
-    const r = legToward({ cat: { x: 0, z: 0 }, target: { x: 2 * h, z: 0 }, h });
-    expect(r.x).toBeCloseTo(1.1 * h); expect(r.final).toBe(true);
+  it('blisko: staje 1,2h przed celem (skrzynia wyskakuje dokładnie w kryjówce), ostatni', () => {
+    const r = legToward({ cat: { x: 0, z: 0 }, target: { x: 2.5 * h, z: 0 }, h });
+    expect(r.x).toBeCloseTo(1.3 * h); expect(r.final).toBe(true);
+  });
+  it('po ostatnim odcinku skrzynia stoi w samej kryjówce', () => {
+    const spot = { x: 3 * h, z: -1 };
+    const r = legToward({ cat: { x: 0, z: -1 }, target: spot, h });
+    const at = chestSpot(spot, r, h);
+    expect(at.x).toBeCloseTo(spot.x); expect(at.z).toBeCloseTo(spot.z);
   });
   it('cel tuż obok: zostaje w miejscu, ostatni', () => {
     const r = legToward({ cat: { x: 1, z: 1 }, target: { x: 1 + 0.5 * h, z: 1 }, h });

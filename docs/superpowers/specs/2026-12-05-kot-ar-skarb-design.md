@@ -13,7 +13,7 @@ Na pokazie dla inwestorów (gry miejskie z AR): kot nie prowadzi już „doniką
 
 ## Moje propozycje (do poprawienia)
 - **Ukrywanie:** w menu łapki pozycja „Ukryj skarb” (tylko w pełnym AR). Pojawia się kółko celownika jak przy stawianiu kota, podpowiedź „Wskaż kryjówkę i stuknij”; po stuknięciu krótki napis „Skarb ukryty 🤫”. Nic na ekranie nie zdradza kryjówki. Ponowne ukrycie zastępuje poprzednie.
-- **Prowadzenie do skarbu:** odcinki do 3 wysokości kota w stronę kryjówki, tyle ile trzeba (nie stałe 3). Ostatni odcinek kończy się obok kryjówki; kot siada i miauczy. Bez ukrytego skarbu 👍 działa jak dziś.
+- **Prowadzenie do skarbu:** odcinki do 2 wysokości kota (zmiana po teście na iPhonie: przy 3 kot za bardzo „malał”) w stronę kryjówki, tyle ile trzeba (nie stałe 3). Ostatni odcinek kończy się 1,2 wysokości kota przed kryjówką (skrzynia wyskakuje dokładnie we wskazanym miejscu); kot siada i miauczy. Bez ukrytego skarbu 👍 działa jak dziś.
 - **Skrzynia:** wyskakuje z błyskiem, gdy kot dojdzie. **Otwiera się, gdy podejdziesz bliżej niż ~2 wysokości kota albo stukniesz w nią** (animacja `Chest_Open` z modelu, 0,75 s), błysk, klucz unosi się nad skrzynią i powoli się obraca.
 - **Branie klucza:** szczypnięcie przy kluczu albo stuknięcie w niego → klucz „wlatuje” do ekwipunku; kot się cieszy (podskok + mruczenie).
 - **Ekwipunek:** pasek 3 miejsc w lewym dolnym rogu, pokazuje się po pierwszym przedmiocie; ikona klucza to jego obrazek z tego samego modelu. Ekwipunek żyje do odświeżenia strony.

@@ -70,8 +70,9 @@ export function screenToFeed(x, y, { screenW, screenH, videoW, videoH }) {
 }
 
 // Next stop on the way to a target (the hidden treasure): at most `maxLegH`
-// heights further; the last stop is `stopH` heights short of it (beside the chest).
-export function legToward({ cat, target, h, maxLegH = 3, stopH = 0.9 }) {
+// heights further (short legs: the cat doesn't shrink away from you); the last stop
+// is `stopH` heights short of it, beside the chest.
+export function legToward({ cat, target, h, maxLegH = 2, stopH = 1.2 }) { // stopH = chestSpot's minH: the chest comes out exactly at the spot
   const dx = target.x - cat.x, dz = target.z - cat.z;
   const d = Math.hypot(dx, dz);
   if (d <= (maxLegH + stopH) * h) {
