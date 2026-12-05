@@ -7,7 +7,7 @@ Pomost do opowieści o grach miejskich (kot jako przewodnik) i mocniejsze wraże
 
 ## Zachowania
 1. **Chodź za mną (prowadzenie):** gest 👍 (MediaPipe `Thumb_Up`, te same zasady trzymania co inne pozy) albo przycisk „Chodź” w menu łapki. Kot odwraca się, idzie chodem ok. 1 m od kamery, staje, odwraca się, `call` + miau. Gdy podejdziesz bliżej niż ~1 m – kolejny odcinek. Po 3 odcinkach siada i mruczy. Inny gest / chwyt przerywa. W etapie 1 (bez śledzenia pozycji) kolejny odcinek startuje sam po ~2,5 s.
-2. **Idzie za tobą:** tylko w pełnym AR. Gdy kamera jest dalej niż ~2 m (w poziomie) przez ≥ 1 s, kot idzie (daleko: biegnie) do punktu ~1 m przed kamerą, siada przodem do ciebie. Śpiący kot budzi się i idzie. Wyłączone w trakcie prowadzenia, niesienia, spadania.
+2. **Idzie za tobą (wyłączone 2026-12-05 na prośbę użytkownika – `SLAM.follow = false`):** tylko w pełnym AR. Gdy kamera jest dalej niż ~2 m (w poziomie) przez ≥ 1 s, kot idzie (daleko: biegnie) do punktu ~1 m przed kamerą, siada przodem do ciebie. Śpiący kot budzi się i idzie. Wyłączone w trakcie prowadzenia, niesienia, spadania.
 3. **Lądowanie na meblach:** po upuszczeniu w pełnym AR kot ląduje na najwyższych punktach 8th Wall pod sobą (łóżko, stół, kanapa), inaczej na podłodze.
 4. **Szlif:** napis „Ładuję rozpoznawanie dłoni…”; `navigator.audioSession.type = 'playback'` gdzie jest; płynniejsze przejścia (0,35 s); pogłaskanie w trakcie sztuczki wraca do `idle`.
 

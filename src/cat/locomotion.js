@@ -54,8 +54,8 @@ export function guideLegTarget({ cat, cam, camFwd, h, leg, sideways }) {
 
 // Should the cat start walking after you? Only with world tracking, on the floor
 // (never off furniture), when it is free and you are more than 5 heights away.
-export function shouldFollow({ slam, walking, state, d, h, groundY }) {
-  return slam && !walking && groundY < 0.02 && ['idle', 'trick', 'sleeping'].includes(state) && d > 5 * h;
+export function shouldFollow({ slam, walking, state, d, h, groundY, enabled = true }) {
+  return enabled && slam && !walking && groundY < 0.02 && ['idle', 'trick', 'sleeping'].includes(state) && d > 5 * h;
 }
 
 // Screen (0..1) → camera picture (0..1) when the picture covers the screen

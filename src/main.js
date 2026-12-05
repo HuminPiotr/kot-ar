@@ -255,7 +255,7 @@ function stepWalk(dt, now) {
     const near = kot.mode === 'slam' ? d < 3 * h : arrivedAt >= 0 && now - arrivedAt > 2500;
     if (near) applyActions(brain.handle({ type: 'near' }, now));
   }
-  if (shouldFollow({ slam: kot.mode === 'slam', walking: !!walk, state: brain.state, d, h, groundY: ground.y })) {
+  if (shouldFollow({ slam: kot.mode === 'slam', walking: !!walk, state: brain.state, d, h, groundY: ground.y, enabled: SLAM.follow })) {
     if (farSince < 0) farSince = now;
     if (now - farSince >= 1000) { farSince = -1; applyActions(brain.handle({ type: 'far', run: d > 8 * h }, now)); }
   } else farSince = -1;

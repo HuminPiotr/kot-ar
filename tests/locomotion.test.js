@@ -123,3 +123,9 @@ describe('chestSpot', () => {
     expect(chestSpot({ x: 2, z: -1 }, { x: 0, z: -1 }, 0.6)).toEqual({ x: 2, z: -1 });
   });
 });
+
+describe('shouldFollow – wyłączone', () => {
+  it('gdy chodzenie za tobą jest wyłączone → nigdy', () => {
+    expect(shouldFollow({ slam: true, walking: false, state: 'idle', d: 10, h: 0.6, groundY: 0, enabled: false })).toBe(false);
+  });
+});

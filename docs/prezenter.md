@@ -26,7 +26,6 @@ Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok.
 | ✊ pięść („bang!”) | pada na plecy |
 | 👋 machanie | miauczy |
 | 👍 kciuk w górę (przytrzymaj) | **„chodź za mną”** – kot odchodzi kawałek, odwraca się i woła; podejdź, a poprowadzi dalej (3 razy), potem siada |
-| odejdź od kota na ok. 2 m | kot **idzie (albo biegnie) za tobą** i siada przed tobą |
 | 🤏 szczypnięcie przy kocie, przesuwanie | łapiesz go – zwisa i macha łapkami |
 | rozwarcie palców | spada, otrząsa się, mruczy; nad łóżkiem/stołem/kanapą z fakturą ląduje na meblu |
 | nic przez 20 s | zasypia; machnij albo stuknij, żeby obudzić |
