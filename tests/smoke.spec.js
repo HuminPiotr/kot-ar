@@ -261,6 +261,28 @@ test.describe('iPhone (emulacja): pełny AR', () => {
     expect(await page.evaluate(() => window.__kot.state)).not.toBe('hidden'); // the cat stays
   });
 
+  test('kciuk w górę: kot prowadzi do ukrytego skarbu i go odsłania', async ({ page }) => {
+    await page.goto('/?test');
+    await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+    await page.click('#start');
+    await page.waitForFunction(() => window.__kot.mode === 'slam' && window.__kot.aim === 'floor', null, { timeout: 30000 });
+    await page.touchscreen.tap(195, 500);
+    await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 15000 });
+    await page.evaluate(() => { window.__kot.speed = 5; window.__kot.hideAt({ x: 2.2, z: -2.6 }); });
+    await page.waitForFunction(() => window.__kot.treasure === 'hidden', null, { timeout: 5000 });
+    const d0 = await page.evaluate(() => window.__kot.spotDist);
+    await page.evaluate(() => window.__kot.inject({ type: 'thumb_up' }));
+    let closest = d0;
+    for (let i = 0; i < 30 && (await page.evaluate(() => window.__kot.treasure)) !== 'shown'; i++) {
+      await page.waitForTimeout(1500);
+      const d = await page.evaluate(() => window.__kot.spotDist);
+      if (d != null) closest = Math.min(closest, d);
+      await page.evaluate(() => window.__kot.inject({ type: 'near' })); // the emulated camera doesn't walk
+    }
+    expect(await page.evaluate(() => window.__kot.treasure)).toBe('shown');
+    expect(closest).toBeLessThan(d0 * 0.8); // it walked towards the hiding spot
+  });
+
   test('silnik AR pada przy starcie → wersja zapasowa z komunikatem i powodem', async ({ page }) => {
     await page.addInitScript(() => {
       let x;
@@ -272,4 +294,31 @@ test.describe('iPhone (emulacja): pełny AR', () => {
     expect(await page.evaluate(() => window.__kot.slamError)).toContain('brak sesji AR');
     await expect(page.getByText('Pełny AR nie ruszył')).toBeVisible();
   });
+});
+
+const tapRect = async (page, name) => {
+  const r = await page.evaluate((n) => window.__kot[n], name);
+  await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
+};
+
+test('plan B: „Chodź” kończy się skrzynią, klucz trafia do ekwipunku', async ({ page }) => {
+  await page.goto('/?test');
+  await start(page);
+  await page.evaluate(() => { window.__kot.speed = 5; });
+  await page.click('#menu-toggle');
+  await page.click('[data-action="come"]');
+  await page.waitForFunction(() => window.__kot.treasure === 'shown', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__kot.chestRect?.w > 10, null, { timeout: 5000 });
+  await tapRect(page, 'chestRect');
+  await page.waitForFunction(() => window.__kot.treasure === 'open', null, { timeout: 5000 });
+  expect(await page.evaluate(() => window.__kot.state)).not.toBe('carried');
+  await page.waitForFunction(() => window.__kot.keyRect?.w > 5, null, { timeout: 10000 });
+  await tapRect(page, 'keyRect');
+  await page.waitForFunction(() => window.__kot.treasure === 'taken', null, { timeout: 5000 });
+  await expect(page.locator('[data-item="key"]')).toBeVisible();
+  // again: ordinary guiding, no second chest
+  await page.click('#menu-toggle');
+  await page.click('[data-action="come"]');
+  await page.waitForFunction(() => window.__kot.state === 'trick' || window.__kot.state === 'idle', null, { timeout: 60000 });
+  expect(await page.evaluate(() => window.__kot.treasure)).toBe('taken');
 });

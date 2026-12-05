@@ -43,7 +43,7 @@ export function guideLegTarget({ cat, cam, camFwd, h, leg, sideways }) {
     const fl = Math.hypot(camFwd.x, camFwd.z) || 1;
     const right = { x: -camFwd.z / fl, z: camFwd.x / fl };
     const side = leg % 2 === 1 ? -1 : 1;           // 1st leg left, then right, ...
-    const step = (leg === 1 ? 1.2 : 2.4) * h;       // back across the middle
+    const step = (leg === 1 ? 0.6 : 1.2) * h;       // back across the middle; stays in a portrait view
     return { x: cat.x + right.x * side * step, z: cat.z + right.z * side * step };
   }
   let ax = cat.x - cam.x, az = cat.z - cam.z;

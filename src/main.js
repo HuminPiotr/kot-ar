@@ -22,7 +22,7 @@ import { withTimeout } from './util/timeout.js';
 import { xr8Loaded, xr8Supported, startXr8, rayToFloor } from './ar/xr8Source.js';
 import { createTreasure } from './treasure/treasure.js';
 import { createInventory } from './ui/inventory.js';
-import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow } from './cat/locomotion.js';
+import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow, legToward } from './cat/locomotion.js';
 
 window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
 
@@ -131,6 +131,10 @@ function handleEvent(e, now) {
   indicator.show(e.type);
   onboardingEvent(e.type);
   if (e.point) handScreen = toScreen(e.point);
+  if (e.type === 'pinch_start' && treasure && handScreen) {
+    if (treasure.state.phase === 'open' && treasure.key.visible && inRect(handScreen, kot.keyRect, 0.6)) { takeKey(handScreen); return; }
+    if (treasure.state.phase === 'shown' && inRect(handScreen, kot.chestRect)) { treasure.state.tapChest(); openChest(); return; }
+  }
   if (e.type === 'pinch_start') {
     if (kot.catScreenRect && isNearCat(handScreen, kot.catScreenRect) && brain.state !== 'hidden') {
       setCarryTarget(handScreen);
@@ -191,6 +195,7 @@ function applyActions(actions) {
     }
     else if (a.type === 'stop') walk = null;
     else if (a.type === 'face') faceCam = true;
+    else if (a.type === 'reveal') revealTreasure();
     else if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
     else if (a.type === 'sound') sounds.play(a.name);
     else if (a.type === 'look') look.target = a.target;
@@ -217,6 +222,11 @@ function stepWalk(dt, now) {
   const h = catH(), p = cat.root.position;
   const cam = stage.camera.getWorldPosition(new THREE.Vector3());
   if (walk) {
+    if (walk.mode === 'guide' && !walk.target && treasure?.state.phase === 'hidden') {
+      const t = legToward({ cat: { x: p.x, z: p.z }, target: treasure.state.spot, h });
+      walk.target = new THREE.Vector3(t.x, 0, t.z);
+      walk.final = t.final;
+    }
     if (walk.mode === 'guide' && !walk.target) {
       const fwd = stage.camera.getWorldDirection(new THREE.Vector3());
       const t = guideLegTarget({ cat: { x: p.x, z: p.z }, cam: { x: cam.x, z: cam.z }, camFwd: { x: fwd.x, z: fwd.z }, h, leg: guideLeg, sideways: kot.mode !== 'slam' });
@@ -226,13 +236,13 @@ function stepWalk(dt, now) {
       const fwd = flat(stage.camera.getWorldDirection(new THREE.Vector3())).normalize();
       walk.target = flat(cam).addScaledVector(fwd, 2 * h);
     }
-    const r = stepToward({ x: p.x, z: p.z }, walk.target, (walk.pace === 'run' ? 3 : 1.2) * h, dt);
+    const r = stepToward({ x: p.x, z: p.z }, walk.target, (walk.pace === 'run' ? 3 : 1.2) * h * (kot.speed || 1), dt);
     p.x = r.x; p.z = r.z; p.y = ground.y;
     turnToward(r.yaw, dt);
     ground.set(p.x, ground.y, p.z);
     shadowFloor.position.set(p.x, ground.y + 0.001, p.z);
     stage.setGround(ground);
-    if (r.arrived) { walk = null; arrivedAt = now; applyActions(brain.handle({ type: 'arrived' }, now)); }
+    if (r.arrived) { const final = !!walk.final; walk = null; arrivedAt = now; applyActions(brain.handle({ type: 'arrived', final }, now)); }
   }
   if (faceCam) {
     const to = flat(cam).sub(flat(p));
@@ -294,6 +304,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
     const end = performance.now();
     for (let t = end - ms; t <= end; t += 1000 / fps) perf.frame(t);
   };
+  kot.hideAt = async (pt) => { (await ensureTreasure()).hide(pt); };
   kot.inject = (e) => {
     const now = performance.now();
     if (e.type === 'grab') {
@@ -446,11 +457,58 @@ function hideTreasure() {
     hint: 'Wskaż kryjówkę skarbu i stuknij',
     onPlace: async (point) => {
       (await ensureTreasure()).hide(point);
-      brain.toTreasure = true;
       toast('Skarb ukryty 🤫');
     },
   });
 }
+
+// The cat got there (or, in plan B, finished guiding): the chest pops out – at the
+// hiding spot, or beside the cat – facing you.
+async function revealTreasure() {
+  const t = await ensureTreasure();
+  const h = catH(), p = cat.root.position;
+  const cam = stage.camera.getWorldPosition(new THREE.Vector3());
+  let at;
+  if (t.state.phase === 'hidden') at = new THREE.Vector3(t.state.spot.x, 0, t.state.spot.z);
+  else { // beside the cat, on the side of the middle of the view (so both stay in frame)
+    const fwd = flat(stage.camera.getWorldDirection(new THREE.Vector3())).normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const side = flat(p).sub(flat(cam)).dot(right) > 0 ? -1 : 1;
+    at = flat(p).addScaledVector(right, side * 1.1 * h);
+  }
+  at.y = kot.mode === 'slam' ? 0 : ground.y;
+  const to = flat(cam).sub(at);
+  t.revealAt(at, Math.atan2(to.x, to.z));
+  burst.fire(at, catScale * 0.7);
+  sounds.play('pop');
+}
+
+function openChest() {
+  treasure.open();
+  sounds.play('blip');
+}
+
+function takeKey(fromPx) {
+  if (!treasure.state.take()) return;
+  const item = treasure.take();
+  inventory ??= createInventory(ui);
+  inventory.add(item, fromPx);
+  sounds.play('purr');
+  if (brain.state === 'idle' || brain.state === 'trick') animator.play('jump', { then: 'idle', startAt: 0.3 });
+}
+
+// Taps on the chest / key come first (capture), so they never drag or pet the cat.
+const inRect = (p, r, m = 0.25) => r && p.x >= r.x - r.w * m && p.x <= r.x + r.w * (1 + m) && p.y >= r.y - r.h * m && p.y <= r.y + r.h * (1 + m);
+addEventListener('pointerdown', (e) => {
+  if (!treasure || e.target.closest?.('button, [data-action]')) return;
+  const p = { x: e.clientX, y: e.clientY };
+  if (treasure.state.phase === 'shown' && inRect(p, kot.chestRect)) {
+    treasure.state.tapChest(); openChest();
+  } else if (treasure.state.phase === 'open' && treasure.key.visible && inRect(p, kot.keyRect, 0.6)) {
+    takeKey(p);
+  } else return;
+  e.stopPropagation(); e.preventDefault();
+}, { capture: true });
 
 function placeAgain() {
   walk = null; carry.on = carry.falling = false;
@@ -569,7 +627,17 @@ function frameLoop(dt, now) {
   kot.catHeight = cat.root.position.y - ground.y;
   kot.catScreenRect = stage.projectRect(cat.root);
   treasure?.update(dt);
-  kot.treasure = treasure?.state.phase ?? 'none';
+  const phase = treasure?.state.phase ?? 'none';
+  kot.treasure = phase;
+  brain.toTreasure = phase === 'hidden';
+  brain.reward = kot.mode !== 'slam' && phase === 'none'; // plan B: one chest at the end of guiding
+  if (treasure && phase !== 'none' && phase !== 'hidden') {
+    kot.chestRect = treasure.root.visible ? stage.projectRect(treasure.chest) : null;
+    kot.keyRect = treasure.key.visible ? stage.projectRect(treasure.key) : null;
+    const cam = stage.camera.getWorldPosition(new THREE.Vector3());
+    if (phase === 'shown' && treasure.state.approach(flat(cam).distanceTo(flat(treasure.root.position)) / catH())) openChest();
+  } else kot.chestRect = kot.keyRect = null;
+  kot.spotDist = phase === 'hidden' ? Math.hypot(cat.root.position.x - treasure.state.spot.x, cat.root.position.z - treasure.state.spot.z) : null;
   kot.clip = animator.current();
 }
 stage.onFrame(frameLoop);

@@ -96,3 +96,14 @@ describe('legToward (do skarbu)', () => {
     expect(r.x).toBeCloseTo(1); expect(r.z).toBeCloseTo(1); expect(r.final).toBe(true);
   });
 });
+
+describe('guideLegTarget w wąskim kadrze (etap 1, pion)', () => {
+  it('kot nie schodzi dalej niż 0,6h od środka', () => {
+    const cam = { x: 0, z: 0 }, fwd = { x: 0, z: -1 }, h = 0.12;
+    let cat = { x: 0, z: -0.35 };
+    for (let leg = 1; leg <= 3; leg++) {
+      cat = guideLegTarget({ cat, cam, camFwd: fwd, h, leg, sideways: true });
+      expect(Math.abs(cat.x)).toBeLessThanOrEqual(0.6 * h + 1e-9);
+    }
+  });
+});
