@@ -87,9 +87,8 @@ test('mózg steruje kotem', async ({ page }) => {
   await page.evaluate(() => window.__kot.inject({ type: 'grab' }));
   expect(await page.evaluate(() => window.__kot.state)).toBe('carried');
   await page.evaluate(() => window.__kot.inject({ type: 'pinch_move', point: { x: 0.6, y: 0.0 } }));
-  await page.waitForTimeout(600);
-  const lifted = await page.evaluate(() => window.__kot.catHeight);
-  expect(lifted).toBeGreaterThan(0.02);
+  // headless renders ~4 fps: wait for the spring instead of a fixed time
+  await page.waitForFunction(() => window.__kot.catHeight > 0.02, null, { timeout: 5000 });
   await page.evaluate(() => window.__kot.inject({ type: 'release' }));
   await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 5000 });
 });
@@ -194,7 +193,9 @@ test('„Chodź” z menu: kot odchodzi, odwraca się i woła', async ({ page })
   // headless swiftshader renders ~4 fps (dt capped at 50 ms), so walking is slow here
   await page.waitForFunction(() => window.__kot.clip === 'call', null, { timeout: 30000 });
   const after = await page.evaluate(() => window.__kot.catScreenRect);
-  expect(after.h).toBeLessThan(before.h * 0.95); // walked away from the camera
+  // stage 1 can't see you follow: the cat walks across the view and keeps its size
+  expect(Math.abs((after.x + after.w / 2) - (before.x + before.w / 2))).toBeGreaterThan(30);
+  expect(after.h).toBeGreaterThan(before.h * 0.85);
 });
 
 test('napis ładowania, dopóki rozpoznawanie dłoni się nie wczyta', async ({ page }) => {
@@ -204,4 +205,34 @@ test('napis ładowania, dopóki rozpoznawanie dłoni się nie wczyta', async ({ 
   await expect(page.getByText('Ładuję rozpoznawanie dłoni')).toBeVisible();
   await page.waitForFunction(() => window.__kot.handTracker === 'ready', null, { timeout: 30000 });
   await expect(page.getByText('Ładuję rozpoznawanie dłoni')).toHaveCount(0);
+});
+
+test('prawdziwe nagrania kota się wczytują', async ({ page }) => {
+  const ok = [];
+  page.on('response', (r) => { if (/\/sounds\/(meow|meow_angry|purr)\.mp3$/.test(r.url()) && r.ok()) ok.push(r.url().split('/').pop()); });
+  await page.goto('/');
+  await start(page);
+  await page.waitForTimeout(1000);
+  expect(ok.sort()).toEqual(['meow.mp3', 'meow_angry.mp3', 'purr.mp3']);
+});
+
+test('?prosty nie pobiera silnika AR', async ({ page }) => {
+  const xr = [];
+  page.on('request', (r) => { if (r.url().includes('/external/xr/')) xr.push(r.url()); });
+  await page.goto('/?prosty');
+  await start(page);
+  expect(xr).toEqual([]);
+});
+
+test('„Uruchamiam kamerę…”, dopóki kamera nie ruszy', async ({ page }) => {
+  await page.addInitScript(() => {
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => new Promise((res) => setTimeout(() => res(orig(c)), 2500));
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+  await page.click('#start');
+  await expect(page.getByText('Uruchamiam kamerę')).toBeVisible();
+  await page.waitForFunction(() => window.__kot.frames > 5 && window.__kot.state === 'idle', null, { timeout: 30000 });
+  await expect(page.getByText('Uruchamiam kamerę')).toHaveCount(0);
 });

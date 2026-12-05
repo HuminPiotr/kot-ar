@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stepToward, landingHeight, screenToFeed } from '../src/cat/locomotion.js';
+import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow } from '../src/cat/locomotion.js';
 
 describe('stepToward', () => {
   it('idzie w stronę celu z zadaną prędkością', () => {
@@ -39,4 +39,44 @@ describe('screenToFeed', () => {
     expect(f.x).toBeCloseTo(0.5 - 0.616 / 2, 2);
     expect(f.y).toBeCloseTo(0.5);
   });
+});
+
+describe('landingHeight – szum i ściany (po recenzji)', () => {
+  const pts = (arr) => arr.map(([x, y, z]) => ({ position: { x, y, z } }));
+  it('ten sam punkt zwrócony kilka razy to jeden punkt, nie grupa', () => {
+    expect(landingHeight(pts([[0, 0.5, -1], [0, 0.5, -1], [0, 0.5, -1]]), { x: 0, z: -1 }, 0.6)).toBe(0);
+  });
+  it('punkty wyżej niż miejsce upuszczenia (ściana, wezgłowie) się nie liczą', () => {
+    const bed = [[0.02, 0.5, -1], [-0.03, 0.51, -1.02], [0.01, 0.49, -0.98]];
+    const wall = [[0.05, 0.9, -1.05], [0.06, 0.91, -1.04], [0.04, 0.9, -1.06]];
+    expect(landingHeight(pts([...bed, ...wall]), { x: 0, z: -1 }, 0.6, { maxY: 0.7 })).toBeCloseTo(0.5, 1);
+  });
+  it('wygrywa najliczniejsza grupa, nie najwyższa', () => {
+    const pillow = [[0.02, 0.62, -1], [0.03, 0.63, -1], [0.01, 0.61, -1]];
+    const mattress = [[0, 0.45, -1], [0.05, 0.46, -1.01], [-0.05, 0.44, -0.99], [0.02, 0.45, -1.03], [-0.02, 0.46, -0.97], [0.04, 0.44, -1.02]];
+    expect(landingHeight(pts([...pillow, ...mattress]), { x: 0, z: -1 }, 0.6, { maxY: 1 })).toBeCloseTo(0.45, 1);
+  });
+});
+
+describe('guideLegTarget', () => {
+  const cam = { x: 0, z: 0 }, fwd = { x: 0, z: -1 };
+  it('pełny AR: odcinek od kamery', () => {
+    const t = guideLegTarget({ cat: { x: 0, z: -1 }, cam, camFwd: fwd, h: 0.6, leg: 1, sideways: false });
+    expect(t.x).toBeCloseTo(0); expect(t.z).toBeCloseTo(-1 - 1.8);
+  });
+  it('etap 1: w bok, ta sama głębokość, na zmianę w lewo i w prawo', () => {
+    const a = guideLegTarget({ cat: { x: 0, z: -0.35 }, cam, camFwd: fwd, h: 0.12, leg: 1, sideways: true });
+    const b = guideLegTarget({ cat: a, cam, camFwd: fwd, h: 0.12, leg: 2, sideways: true });
+    expect(a.z).toBeCloseTo(-0.35); expect(b.z).toBeCloseTo(-0.35);
+    expect(Math.sign(a.x)).toBe(-Math.sign(b.x - a.x));
+    expect(Math.abs(a.x)).toBeGreaterThan(0.05);
+  });
+});
+
+describe('shouldFollow', () => {
+  const base = { slam: true, walking: false, state: 'idle', d: 4, h: 0.6, groundY: 0 };
+  it('daleko na podłodze → tak', () => { expect(shouldFollow(base)).toBe(true); });
+  it('na meblu → nie (nie chodzi w powietrzu)', () => { expect(shouldFollow({ ...base, groundY: 0.5 })).toBe(false); });
+  it('blisko → nie', () => { expect(shouldFollow({ ...base, d: 2 })).toBe(false); });
+  it('bez pełnego AR → nie', () => { expect(shouldFollow({ ...base, slam: false })).toBe(false); });
 });

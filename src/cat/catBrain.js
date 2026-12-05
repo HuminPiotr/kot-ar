@@ -39,6 +39,10 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
       }
 
       lastInput = now;
+      if (input.type === 'reset') { // "place again": hide, ready for a new appear
+        brain.state = 'hidden'; busyUntil = Infinity; lying = false; waiting = false;
+        return [{ type: 'stop' }];
+      }
       if (input.type === 'grab' || input.type === 'tap_cat' || input.type === 'menu' || GESTURE_TRICK[input.type]) lying = false;
 
       const walking = s === 'guiding' || s === 'following';

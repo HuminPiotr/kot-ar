@@ -253,3 +253,14 @@ describe('pogłaskanie w trakcie sztuczki', () => {
     expect(b.state).toBe('idle');
   });
 });
+
+describe('postaw ponownie', () => {
+  it('reset chowa kota i zatrzymuje chód; potem może się znów pojawić', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    expect(b.handle({ type: 'reset' }, 2500)).toContainEqual({ type: 'stop' });
+    expect(b.state).toBe('hidden');
+    b.handle({ type: 'appear' }, 3000);
+    expect(b.state).toBe('appearing');
+  });
+});

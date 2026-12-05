@@ -39,6 +39,7 @@ Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je ch
 - **Napis „Tryb dotykowy”**: telefon jest za wolny na rozpoznawanie dłoni – pokazuj dotykiem, wszystko działa.
 - **Brak dźwięku**: włącz dźwięk przełącznikiem z boku i odśwież stronę.
 - **Brak zgody na kamerę**: kot pojawi się na jasnym tle, obsługa dotykiem.
-- **Ruszaj telefonem płynnie** – szybkie machanie gubi śledzenie i kot może się przesunąć. Jeśli się przesunie, odśwież stronę i postaw go jeszcze raz.
+- **Ruszaj telefonem płynnie** – szybkie machanie gubi śledzenie i kot może się przesunąć. Jeśli się przesunie: menu łapki → **„Postaw ponownie”** (bez odświeżania).
+- **Napis „Kamera przestała działać”**: stuknij go – strona się odświeży.
 - **Kot pływa albo nie chce się postawić**: otwórz link **plan B** (`&prosty`) – kot stoi przed kamerą, stój wtedy w miejscu i tylko obracaj telefon.
 - **Brak internetu / cokolwiek innego**: pokaż film zapasowy.

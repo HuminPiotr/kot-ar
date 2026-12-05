@@ -64,7 +64,8 @@ export function xr8Supported() {
 // Call inside the user's tap (iOS permissions). Resolves once the camera runs.
 // scale 'responsive': the world scale is fixed at start from `cameraHeightM` (phone held
 // standing), so the cat keeps its size; 'absolute' kept re-estimating it on the iPhone.
-export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs = 30000, cameraHeightM = 1.3 }) {
+// `onError`: failures after the engine has started (camera lost, app exception) – once.
+export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs = 30000, cameraHeightM = 1.3, onError = () => {} }) {
   const XR8 = window.XR8;
   const THREE = window.THREE;
   const handCanvas = document.createElement('canvas');
@@ -78,7 +79,11 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
 
   return new Promise((resolve, reject) => {
     let settled = false;
-    const fail = (why) => { if (settled) return; settled = true; stop(); reject(new Error(why)); };
+    let reported = false;
+    const fail = (why) => {
+      if (settled) { if (!reported) { reported = true; onError(new Error(why)); } return; }
+      settled = true; stop(); reject(new Error(why));
+    };
     const timer = setTimeout(() => fail('timeout'), timeoutMs);
 
     function copyPixels(cpa) {

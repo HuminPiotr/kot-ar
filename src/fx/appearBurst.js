@@ -11,15 +11,17 @@ export function createAppearBurst(scene) {
   ring.rotation.x = -Math.PI / 2;
   sparks.visible = ring.visible = false;
   scene.add(sparks, ring);
-  let t = -1;
+  let t = -1, k0 = 1;
 
   return {
-    fire(at) {
-      t = 0;
-      ring.position.copy(at).add(new THREE.Vector3(0, 0.002, 0));
+    // `scale`: cat size relative to the stage-1 cat (stage 2's floor cat is 5×).
+    fire(at, scale = 1) {
+      t = 0; k0 = scale;
+      ring.position.copy(at).add(new THREE.Vector3(0, 0.002 * scale, 0));
+      sparks.material.size = 0.006 * scale;
       for (let i = 0; i < N; i++) {
-        pos.set([at.x, at.y + 0.03, at.z], i * 3);
-        const a = Math.random() * Math.PI * 2, up = 0.25 + Math.random() * 0.35, out = 0.1 + Math.random() * 0.15;
+        pos.set([at.x, at.y + 0.03 * scale, at.z], i * 3);
+        const a = Math.random() * Math.PI * 2, up = (0.25 + Math.random() * 0.35) * scale, out = (0.1 + Math.random() * 0.15) * scale;
         vel[i] = new THREE.Vector3(Math.cos(a) * out, up, Math.sin(a) * out);
       }
       geo.attributes.position.needsUpdate = true;
@@ -30,11 +32,11 @@ export function createAppearBurst(scene) {
       if (t < 0) return 1;
       t += dt;
       const k = Math.min(t / 0.9, 1);
-      ring.scale.setScalar(1 + k * 4);
+      ring.scale.setScalar(k0 * (1 + k * 4));
       ring.material.opacity = 1 - k;
       sparks.material.opacity = 1 - k;
       for (let i = 0; i < N; i++) {
-        vel[i].y -= 0.9 * dt;
+        vel[i].y -= 0.9 * k0 * dt;
         pos[i * 3] += vel[i].x * dt; pos[i * 3 + 1] += vel[i].y * dt; pos[i * 3 + 2] += vel[i].z * dt;
       }
       geo.attributes.position.needsUpdate = true;

@@ -4,7 +4,7 @@ const ACTIONS = [
   ['sit', 'Siad'], ['play_dead', 'Padnij'], ['meow', 'Miau'], ['come', 'Chodź'], ['sleep', 'Śpij'],
 ];
 
-export function createTouchFallback(uiEl, { isOnCat, onMenu, onDragStart, onDragMove, onDragEnd, onTapCat }) {
+export function createTouchFallback(uiEl, { isOnCat, onMenu, onDragStart, onDragMove, onDragEnd, onTapCat, extraActions = [] }) {
   const wrap = document.createElement('div');
   wrap.innerHTML = `
     <style>
@@ -18,7 +18,7 @@ export function createTouchFallback(uiEl, { isOnCat, onMenu, onDragStart, onDrag
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="9" r="2.2"/><circle cx="10" cy="5.5" r="2.2"/><circle cx="14" cy="5.5" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M12 11c-3.3 0-6 3.4-6 6 0 1.7 1.3 2.6 3 2.6 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.7 0 3-.9 3-2.6 0-2.6-2.7-6-6-6z"/></svg>
     </button>
     <div class="tf-menu" role="menu">
-      ${ACTIONS.map(([a, l]) => `<button role="menuitem" data-action="${a}">${l}</button>`).join('')}
+      ${[...ACTIONS, ...extraActions].map(([a, l]) => `<button role="menuitem" data-action="${a}">${l}</button>`).join('')}
     </div>`;
   uiEl.append(wrap);
   const menu = wrap.querySelector('.tf-menu');

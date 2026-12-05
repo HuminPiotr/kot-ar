@@ -20,7 +20,7 @@ import { createPerfGuard } from './perf/perfGuard.js';
 import { createAppearBurst } from './fx/appearBurst.js';
 import { withTimeout } from './util/timeout.js';
 import { xr8Loaded, xr8Supported, startXr8, rayToFloor } from './ar/xr8Source.js';
-import { stepToward, landingHeight, screenToFeed } from './cat/locomotion.js';
+import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow } from './cat/locomotion.js';
 
 window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
 
@@ -34,7 +34,7 @@ let stage = createStage(document.querySelector('#scene'), {
 });
 video.addEventListener('loadedmetadata', stage.resize);
 video.addEventListener('resize', stage.resize); // phone rotated: camera picture flips
-const sounds = createSounds('/sounds');
+const sounds = createSounds('/sounds', { files: ['meow', 'meow_angry', 'purr'] }); // CC0 recordings, see LICENSES.txt
 
 // Invisible floor that only receives the cat's shadow.
 const shadowFloor = new THREE.Mesh(new THREE.CircleGeometry(0.12, 48), new THREE.ShadowMaterial({ opacity: 0.28 }));
@@ -51,6 +51,7 @@ let perf = null;            // starts watching once hand tracking runs
 let perfFrom = Infinity;     // grace period after the model starts
 const onboarding = createOnboarding();
 let onboardingView = null;
+let onboardingPending = false;
 let burst = createAppearBurst(stage.scene);
 let shake = -1;              // seconds since landing, for the shake-off
 
@@ -90,7 +91,9 @@ function startHands() {
     if (kot.mode === 'touch') return; // already degraded while loading
     tracker = t; kot.handTracker = 'ready';
     perf = createPerfGuard(); perfFrom = performance.now() + 2000;
-    onboardingView = renderOnboarding(ui, onboarding);
+    // stage 2 loads hands while you aim at the floor; the tips wait for the cat
+    if (brain?.state === 'hidden') onboardingPending = true;
+    else onboardingView = renderOnboarding(ui, onboarding);
   },
     (e) => { console.warn('hand tracking unavailable', e); degradeToTouch(); kot.handTracker = 'error'; });
 }
@@ -176,20 +179,24 @@ function applyActions(actions) {
       carry.on = a.on;
       walk = null;
       if (a.on) { carry.falling = false; carry.vel.set(0, 0, 0); } else { carry.falling = true; carry.yv = 0; ground.y = landingY(); }
-    } else if (a.type === 'walk') { walk = { mode: a.mode, pace: a.pace, target: null }; faceCam = false; }
+    } else if (a.type === 'walk') {
+      if (a.mode === 'guide') guideLeg++; // 1st, 2nd, 3rd leg (reset when guiding ends)
+      walk = { mode: a.mode, pace: a.pace, target: null }; faceCam = false;
+    }
     else if (a.type === 'stop') walk = null;
     else if (a.type === 'face') faceCam = true;
     else if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
     else if (a.type === 'sound') sounds.play(a.name);
     else if (a.type === 'look') look.target = a.target;
   }
+  if (brain.state !== 'guiding') guideLeg = 0;
   kot.state = brain.state;
 }
 
 // --- walking ("come with me", following you) -----------------------------
 let walk = null;      // { mode: 'guide'|'follow', pace, target }
 let faceCam = false;  // turn round to face the camera
-let arrivedAt = -1, farSince = -1;
+let arrivedAt = -1, farSince = -1, guideLeg = 0;
 const catH = () => CAT.heightM * catScale;
 const flat = (v) => new THREE.Vector3(v.x, 0, v.z);
 const turnToward = (yaw, dt, rate = 6) => {
@@ -205,9 +212,9 @@ function stepWalk(dt, now) {
   const cam = stage.camera.getWorldPosition(new THREE.Vector3());
   if (walk) {
     if (walk.mode === 'guide' && !walk.target) {
-      let away = flat(p).sub(flat(cam));
-      if (away.lengthSq() < 1e-6) away = flat(stage.camera.getWorldDirection(new THREE.Vector3()));
-      walk.target = flat(p).addScaledVector(away.normalize(), 3 * h);
+      const fwd = stage.camera.getWorldDirection(new THREE.Vector3());
+      const t = guideLegTarget({ cat: { x: p.x, z: p.z }, cam: { x: cam.x, z: cam.z }, camFwd: { x: fwd.x, z: fwd.z }, h, leg: guideLeg, sideways: kot.mode !== 'slam' });
+      walk.target = new THREE.Vector3(t.x, 0, t.z);
     }
     if (walk.mode === 'follow') { // a spot ~2 heights in front of you, on the floor
       const fwd = flat(stage.camera.getWorldDirection(new THREE.Vector3())).normalize();
@@ -232,7 +239,7 @@ function stepWalk(dt, now) {
     const near = kot.mode === 'slam' ? d < 3 * h : arrivedAt >= 0 && now - arrivedAt > 2500;
     if (near) applyActions(brain.handle({ type: 'near' }, now));
   }
-  if (kot.mode === 'slam' && !walk && ['idle', 'trick', 'sleeping'].includes(brain.state) && d > 5 * h) {
+  if (shouldFollow({ slam: kot.mode === 'slam', walking: !!walk, state: brain.state, d, h, groundY: ground.y })) {
     if (farSince < 0) farSince = now;
     if (now - farSince >= 1000) { farSince = -1; applyActions(brain.handle({ type: 'far', run: d > 8 * h }, now)); }
   } else farSince = -1;
@@ -252,8 +259,9 @@ function landingY() {
     const f = screenToFeed(sx + dx, sy + dy, size);
     hits.push(...(xrRef.hitTest(f.x, f.y, ['FEATURE_POINT']) || []));
   }
-  const y = landingHeight(hits, { x: p.x, z: p.z }, catH());
+  const y = landingHeight(hits, { x: p.x, z: p.z }, catH(), { maxY: p.y }); // can't land above the drop
   kot.landedOn = y > 0 ? 'furniture' : 'floor';
+  kot.landingY = y;
   return y;
 }
 
@@ -316,13 +324,14 @@ function startStage1() {
 const start = showStartScreen(ui, () => {
   // Everything that needs the tap itself (iOS) starts here.
   sounds.unlock(); // not awaited: a silent cat still appears
-  if (new URLSearchParams(location.search).has('prosty')) { kot.slam = 'skipped'; return startStage1(); } // plan B
+  showStarting();
+  if (PROSTY) { kot.slam = 'skipped'; return startStage1(); } // plan B
   if (!xr8Supported()) { kot.slam = 'unsupported'; return startStage1(); }
   // Stage 2: 8th Wall finds the real table; if it can't start, fall back to stage 1.
   kot.slam = 'starting';
   const xrCanvas = Object.assign(document.createElement('canvas'), { id: 'xr' });
   document.body.prepend(xrCanvas);
-  return startXr8({ canvas: xrCanvas, flipPixels: XR_FLIP_PIXELS }).then((xr) => ['slam', xr], (e) => {
+  return startXr8({ canvas: xrCanvas, flipPixels: XR_FLIP_PIXELS, onError: xrFailed }).then((xr) => ['slam', xr], (e) => {
     console.warn('8th Wall unavailable, stage 1', e);
     kot.slam = 'failed';
     xrCanvas.remove();
@@ -330,7 +339,13 @@ const start = showStartScreen(ui, () => {
   });
 });
 
-Promise.all([loadCat(CAT), xr8Loaded()]).then(([c]) => {
+const PROSTY = new URLSearchParams(location.search).has('prosty');
+if (!PROSTY) { // plan B never downloads the AR engine
+  const s = Object.assign(document.createElement('script'), { src: '/external/xr/xr.js', async: true });
+  s.dataset.preloadChunks = 'slam';
+  document.head.append(s);
+}
+Promise.all([loadCat(CAT), PROSTY ? false : xr8Loaded()]).then(([c]) => {
   cat = c;
   animator = createCatAnimator(cat.root, cat.clips);
   brain = createCatBrain(performance.now());
@@ -340,7 +355,8 @@ Promise.all([loadCat(CAT), xr8Loaded()]).then(([c]) => {
 
 function catAppears() {
   applyActions(brain.handle({ type: 'appear' }, performance.now()));
-  burst.fire(ground);
+  burst.fire(ground, catScale);
+  if (onboardingPending) { onboardingPending = false; onboardingView = renderOnboarding(ui, onboarding); }
 }
 
 // Stage 2: switch to the 8th Wall scene and wait for a tap on the table.
@@ -356,6 +372,13 @@ function enterSlam(xr) {
   xrRef = xr;
   stage.onFrame(frameLoop);
 
+  hideStarting();
+  aimAndPlace(true);
+  startHands(); // load the hand model while the person aims at the floor
+}
+
+// Aiming ring + tap to place; also used by "Postaw ponownie" from the touch menu.
+function aimAndPlace(first) {
   const hint = document.createElement('div');
   hint.className = 'slam-hint';
   hint.textContent = 'Wyceluj kółkiem w podłogę 1–2 m przed sobą i stuknij';
@@ -388,16 +411,44 @@ function enterSlam(xr) {
     stage.scene.remove(ring);
     placeCatAt(new THREE.Vector3(aim.x, 0, aim.z));
     catAppears();
-    startHands();
-    setupTouch();
+    if (first) setupTouch();
   };
   addEventListener('pointerdown', onTap);
+}
+
+function placeAgain() {
+  walk = null; carry.on = carry.falling = false;
+  applyActions(brain.handle({ type: 'reset' }, performance.now()));
+  stage.scene.remove(cat.root, shadowFloor);
+  aimAndPlace(false);
+}
+
+// "Starting the camera…" between the tap and the first picture (prompts, engine start).
+let startingPill = null;
+function showStarting() {
+  startingPill = document.createElement('div');
+  startingPill.className = 'hands-loading';
+  startingPill.textContent = 'Uruchamiam kamerę…';
+  ui.append(startingPill);
+}
+function hideStarting() { startingPill?.remove(); startingPill = null; }
+
+// The AR engine failed after it started (camera lost, crash): say so, offer a reload.
+function xrFailed(e) {
+  console.warn('8th Wall failed after start', e);
+  dropCat();
+  const pill = document.createElement('button');
+  pill.className = 'xr-failed';
+  pill.textContent = 'Kamera przestała działać – stuknij, aby odświeżyć';
+  pill.addEventListener('click', () => location.reload());
+  ui.append(pill);
 }
 
 start.done.then(async (all) => {
   const [mode, xr] = await all;
   if (mode === 'slam') { enterSlam(xr); return; }
   kot.mode = mode;
+  hideStarting();
   document.body.classList.toggle('nocamera', mode !== 'camera');
   placeCat();
   catAppears();
@@ -408,7 +459,11 @@ start.done.then(async (all) => {
 function setupTouch() {
   createTouchFallback(ui, {
     isOnCat: (p) => !!kot.catScreenRect && isNearCat(p, kot.catScreenRect, 0.15),
-    onMenu: (action) => { onboardingEvent(`menu:${action}`); applyActions(brain.handle({ type: 'menu', action }, performance.now())); },
+    onMenu: (action) => {
+      if (action === 'replace') { placeAgain(); return; }
+      onboardingEvent(`menu:${action}`); applyActions(brain.handle({ type: 'menu', action }, performance.now()));
+    },
+    extraActions: kot.mode === 'slam' ? [['replace', 'Postaw ponownie']] : [],
     onDragStart: (p) => { onboardingEvent('grab'); handScreen = p; setCarryTarget(p); applyActions(brain.handle({ type: 'grab' }, performance.now())); },
     onDragMove: (p) => { handScreen = p; if (carry.on) setCarryTarget(p); },
     onDragEnd: () => applyActions(brain.handle({ type: 'release' }, performance.now())),
@@ -431,7 +486,8 @@ if (new URLSearchParams(location.search).has('kropki')) {
     info.textContent = `tryb ${kot.mode} / ${kot.slam}\nekran ${innerWidth}×${innerHeight} @${devicePixelRatio}` +
       (xc ? `\npłótno ${xc.width}×${xc.height}` : '') +
       `\ndłonie ${handSource.videoWidth || handSource.width}×${handSource.videoHeight || handSource.height}` +
-      `\ncelownik ${kot.aim ?? '-'}  kot ${kot.state ?? '-'}`;
+      `\ncelownik ${kot.aim ?? '-'}  kot ${kot.state ?? '-'}` +
+      `\nlądowanie ${kot.landedOn ?? '-'} ${kot.landingY != null ? kot.landingY.toFixed(2) : ''}  śledzenie ${xrRef?.tracking?.() ?? '-'}`;
   }, 500);
 }
 function drawDots(frame) {

@@ -11,20 +11,51 @@ export function stepToward(pos, target, speed, dt) {
   return { x: pos.x + (dx / d) * step, z: pos.z + (dz / d) * step, yaw, arrived: false };
 }
 
-// Height of the furniture under the cat from 8th Wall feature points: the highest
-// group of ≥ 3 points within ~half a cat height (sideways) of where it is.
-// 0 (the floor) when there is no such group or it's barely above the floor.
-export function landingHeight(hits, at, catHeight) {
+// Height of the furniture under the cat from 8th Wall feature points: the biggest
+// group of ≥ 3 distinct points within ~half a cat height (sideways), between just
+// above the floor and `maxY` (where it was dropped – it can't land higher, so wall
+// and headboard points don't count). 0 (the floor) when there is no such group.
+export function landingHeight(hits, at, catHeight, { maxY = Infinity } = {}) {
   const r = catHeight * 0.5, tol = catHeight * 0.08;
-  const ys = hits
-    .map((h) => h.position)
-    .filter((p) => Math.hypot(p.x - at.x, p.z - at.z) <= r && p.y > catHeight * 0.15)
-    .map((p) => p.y)
-    .sort((a, b) => b - a);
-  for (let i = 0; i + 2 < ys.length; i++) {
-    if (ys[i] - ys[i + 2] <= tol) return (ys[i] + ys[i + 1] + ys[i + 2]) / 3;
+  const seen = new Set();
+  const ys = [];
+  for (const { position: p } of hits) {
+    const key = `${Math.round(p.x * 100)},${Math.round(p.y * 100)},${Math.round(p.z * 100)}`; // 1 cm
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (Math.hypot(p.x - at.x, p.z - at.z) <= r && p.y > catHeight * 0.15 && p.y <= maxY) ys.push(p.y);
   }
-  return 0;
+  ys.sort((a, b) => a - b);
+  let best = null;
+  for (let i = 0, j = 0; i < ys.length; i++) { // widest window of points within `tol`
+    while (ys[i] - ys[j] > tol) j++;
+    const n = i - j + 1;
+    if (n >= 3 && (!best || n > best.n)) best = { n, y: ys.slice(j, i + 1).reduce((a, b) => a + b, 0) / n };
+  }
+  return best ? best.y : 0;
+}
+
+// Next stop of "come with me". With world tracking the cat walks 3 heights away
+// from you; without it (stage 1 can't see you follow) it walks across the view,
+// left and right in turn, so it keeps its distance and size.
+export function guideLegTarget({ cat, cam, camFwd, h, leg, sideways }) {
+  if (sideways) {
+    const fl = Math.hypot(camFwd.x, camFwd.z) || 1;
+    const right = { x: -camFwd.z / fl, z: camFwd.x / fl };
+    const side = leg % 2 === 1 ? -1 : 1;           // 1st leg left, then right, ...
+    const step = (leg === 1 ? 1.2 : 2.4) * h;       // back across the middle
+    return { x: cat.x + right.x * side * step, z: cat.z + right.z * side * step };
+  }
+  let ax = cat.x - cam.x, az = cat.z - cam.z;
+  let l = Math.hypot(ax, az);
+  if (l < 1e-6) { ax = camFwd.x; az = camFwd.z; l = Math.hypot(ax, az) || 1; }
+  return { x: cat.x + (ax / l) * 3 * h, z: cat.z + (az / l) * 3 * h };
+}
+
+// Should the cat start walking after you? Only with world tracking, on the floor
+// (never off furniture), when it is free and you are more than 5 heights away.
+export function shouldFollow({ slam, walking, state, d, h, groundY }) {
+  return slam && !walking && groundY < 0.02 && ['idle', 'trick', 'sleeping'].includes(state) && d > 5 * h;
 }
 
 // Screen (0..1) → camera picture (0..1) when the picture covers the screen
