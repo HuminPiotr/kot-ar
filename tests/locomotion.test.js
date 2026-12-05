@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow } from '../src/cat/locomotion.js';
+import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow, legToward } from '../src/cat/locomotion.js';
 
 describe('stepToward', () => {
   it('idzie w stronę celu z zadaną prędkością', () => {
@@ -79,4 +79,20 @@ describe('shouldFollow', () => {
   it('na meblu → nie (nie chodzi w powietrzu)', () => { expect(shouldFollow({ ...base, groundY: 0.5 })).toBe(false); });
   it('blisko → nie', () => { expect(shouldFollow({ ...base, d: 2 })).toBe(false); });
   it('bez pełnego AR → nie', () => { expect(shouldFollow({ ...base, slam: false })).toBe(false); });
+});
+
+describe('legToward (do skarbu)', () => {
+  const h = 0.6;
+  it('daleko: odcinek 3h, nie ostatni', () => {
+    const r = legToward({ cat: { x: 0, z: 0 }, target: { x: 0, z: -10 * h }, h });
+    expect(r.z).toBeCloseTo(-3 * h); expect(r.x).toBeCloseTo(0); expect(r.final).toBe(false);
+  });
+  it('blisko: staje 0,9h przed celem, ostatni', () => {
+    const r = legToward({ cat: { x: 0, z: 0 }, target: { x: 2 * h, z: 0 }, h });
+    expect(r.x).toBeCloseTo(1.1 * h); expect(r.final).toBe(true);
+  });
+  it('cel tuż obok: zostaje w miejscu, ostatni', () => {
+    const r = legToward({ cat: { x: 1, z: 1 }, target: { x: 1 + 0.5 * h, z: 1 }, h });
+    expect(r.x).toBeCloseTo(1); expect(r.z).toBeCloseTo(1); expect(r.final).toBe(true);
+  });
 });

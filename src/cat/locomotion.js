@@ -68,3 +68,17 @@ export function screenToFeed(x, y, { screenW, screenH, videoW, videoH }) {
   const fx = sa < va ? sa / va : 1, fy = sa < va ? 1 : va / sa; // visible fraction of the picture
   return { x: 0.5 + (x - 0.5) * fx, y: 0.5 + (y - 0.5) * fy };
 }
+
+// Next stop on the way to a target (the hidden treasure): at most `maxLegH`
+// heights further; the last stop is `stopH` heights short of it (beside the chest).
+export function legToward({ cat, target, h, maxLegH = 3, stopH = 0.9 }) {
+  const dx = target.x - cat.x, dz = target.z - cat.z;
+  const d = Math.hypot(dx, dz);
+  if (d <= (maxLegH + stopH) * h) {
+    const go = Math.max(0, d - stopH * h);
+    const k = d > 1e-6 ? go / d : 0;
+    return { x: cat.x + dx * k, z: cat.z + dz * k, final: true };
+  }
+  const k = (maxLegH * h) / d;
+  return { x: cat.x + dx * k, z: cat.z + dz * k, final: false };
+}
