@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, devices } from '@playwright/test';
 
 // Fraction of non-transparent pixels on the scene canvas.
 export async function catPixelRatio(page) {
@@ -216,14 +216,6 @@ test('prawdziwe nagrania kota się wczytują', async ({ page }) => {
   expect(ok.sort()).toEqual(['meow.mp3', 'meow_angry.mp3', 'purr.mp3']);
 });
 
-test('?prosty nie pobiera silnika AR', async ({ page }) => {
-  const xr = [];
-  page.on('request', (r) => { if (r.url().includes('/external/xr/')) xr.push(r.url()); });
-  await page.goto('/?prosty');
-  await start(page);
-  expect(xr).toEqual([]);
-});
-
 test('„Uruchamiam kamerę…”, dopóki kamera nie ruszy', async ({ page }) => {
   await page.addInitScript(() => {
     const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -235,4 +227,32 @@ test('„Uruchamiam kamerę…”, dopóki kamera nie ruszy', async ({ page }) =
   await expect(page.getByText('Uruchamiam kamerę')).toBeVisible();
   await page.waitForFunction(() => window.__kot.frames > 5 && window.__kot.state === 'idle', null, { timeout: 30000 });
   await expect(page.getByText('Uruchamiam kamerę')).toHaveCount(0);
+});
+
+test.describe('iPhone (emulacja): pełny AR', () => {
+  const { defaultBrowserType, ...iphone } = devices['iPhone 13']; // eslint-disable-line no-unused-vars
+  test.use(iphone);
+
+  test('kot pojawia się dopiero po stuknięciu', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+    await page.click('#start');
+    await page.waitForFunction(() => window.__kot.mode === 'slam' && window.__kot.aim === 'floor', null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    expect(await page.evaluate(() => window.__kot.state)).toBe('hidden');
+    await page.touchscreen.tap(195, 500);
+    await page.waitForFunction(() => window.__kot.state !== 'hidden', null, { timeout: 5000 });
+  });
+
+  test('silnik AR pada przy starcie → wersja zapasowa z komunikatem i powodem', async ({ page }) => {
+    await page.addInitScript(() => {
+      let x;
+      Object.defineProperty(window, 'XR8', { configurable: true, get: () => x, set: (v) => { v.run = () => { throw new Error('test: brak sesji AR'); }; x = v; } });
+    });
+    await page.goto('/?kropki');
+    await start(page);
+    expect(await page.evaluate(() => window.__kot.slam)).toBe('failed');
+    expect(await page.evaluate(() => window.__kot.slamError)).toContain('brak sesji AR');
+    await expect(page.getByText('Pełny AR nie ruszył')).toBeVisible();
+  });
 });

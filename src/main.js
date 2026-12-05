@@ -334,17 +334,20 @@ const start = showStartScreen(ui, () => {
   return startXr8({ canvas: xrCanvas, flipPixels: XR_FLIP_PIXELS, onError: xrFailed }).then((xr) => ['slam', xr], (e) => {
     console.warn('8th Wall unavailable, stage 1', e);
     kot.slam = 'failed';
+    kot.slamError = String(e?.message || e);
+    const note = document.createElement('div'); // say it, so a silent fallback can't fool us again
+    note.className = 'slam-failed';
+    note.textContent = `Pełny AR nie ruszył – wersja uproszczona (${kot.slamError})`;
+    ui.append(note);
+    setTimeout(() => note.remove(), 8000);
     xrCanvas.remove();
     return startStage1();
   });
 });
 
+// Plan B doesn't wait for the AR engine (it still downloads: the static <script>
+// tag is what worked on the iPhone; injecting it was reverted).
 const PROSTY = new URLSearchParams(location.search).has('prosty');
-if (!PROSTY) { // plan B never downloads the AR engine
-  const s = Object.assign(document.createElement('script'), { src: '/external/xr/xr.js', async: true });
-  s.dataset.preloadChunks = 'slam';
-  document.head.append(s);
-}
 Promise.all([loadCat(CAT), PROSTY ? false : xr8Loaded()]).then(([c]) => {
   cat = c;
   animator = createCatAnimator(cat.root, cat.clips);
@@ -374,7 +377,6 @@ function enterSlam(xr) {
 
   hideStarting();
   aimAndPlace(true);
-  startHands(); // load the hand model while the person aims at the floor
 }
 
 // Aiming ring + tap to place; also used by "Postaw ponownie" from the touch menu.
@@ -411,7 +413,8 @@ function aimAndPlace(first) {
     stage.scene.remove(ring);
     placeCatAt(new THREE.Vector3(aim.x, 0, aim.z));
     catAppears();
-    if (first) setupTouch();
+    if (first) { setupTouch(); startHands(); } // hands load after placing (as before; loading them
+                                               // while the AR engine starts was reverted)
   };
   addEventListener('pointerdown', onTap);
 }
