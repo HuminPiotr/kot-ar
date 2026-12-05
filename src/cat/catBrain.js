@@ -27,6 +27,8 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
 
   const brain = {
     state: 'hidden',
+    toTreasure: false, // set by the app: guiding leads to the hidden treasure (no leg limit)
+    reward: false,     // set by the app: the end of ordinary guiding shows the chest (plan B)
 
     handle(input, now) {
       const s = brain.state;
@@ -68,13 +70,17 @@ export function createCatBrain(nowMs, { durations = DEFAULT_DURATIONS, sleepAfte
 
       if (s === 'guiding') {
         if (input.type === 'arrived') {
+          if (input.final) { // beside the treasure: sit, meow, show it
+            brain._settle(now);
+            return [{ type: 'face', target: 'camera' }, play('sit', false, 'idle'), sound('meow'), look('camera'), { type: 'reveal' }];
+          }
           waiting = true;
           return [{ type: 'face', target: 'camera' }, play('call', false, 'idle'), sound('meow'), look('camera')];
         }
         if (input.type === 'near') {
           if (!waiting) return [];
           waiting = false;
-          if (leg >= GUIDE_LEGS) return brain._settle(now);
+          if (leg >= GUIDE_LEGS && !brain.toTreasure) return [...brain._settle(now), ...(brain.reward ? [{ type: 'reveal' }] : [])];
           leg++;
           return walkTo('guide');
         }

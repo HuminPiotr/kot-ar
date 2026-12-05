@@ -264,3 +264,37 @@ describe('postaw ponownie', () => {
     expect(b.state).toBe('appearing');
   });
 });
+
+describe('skarb', () => {
+  const guide = (b, t = 2000) => { b.handle({ type: 'thumb_up' }, t); };
+  it('do skarbu: bez limitu 3 odcinków', () => {
+    const b = awake(); b.toTreasure = true; guide(b);
+    let t = 3000;
+    for (let leg = 1; leg <= 4; leg++) {
+      b.handle({ type: 'arrived' }, t);
+      expect(b.handle({ type: 'near' }, t + 500)).toContainEqual(walk('guide'));
+      t += 2000;
+    }
+  });
+  it('ostatni odcinek: siada, miauczy i odsłania skarb', () => {
+    const b = awake(); b.toTreasure = true; guide(b);
+    const a = b.handle({ type: 'arrived', final: true }, 3000);
+    expect(a).toContainEqual({ type: 'face', target: 'camera' });
+    expect(a).toContainEqual({ type: 'play', clip: 'sit', loop: false, then: 'idle' });
+    expect(a).toContainEqual({ type: 'sound', name: 'meow' });
+    expect(a).toContainEqual({ type: 'reveal' });
+    expect(b.state).toBe('trick');
+  });
+  it('plan B: koniec 3. odcinka z nagrodą', () => {
+    const b = awake(); b.reward = true; guide(b);
+    let t = 3000, a;
+    for (let leg = 1; leg <= 3; leg++) { b.handle({ type: 'arrived' }, t); a = b.handle({ type: 'near' }, t + 500); t += 2000; }
+    expect(a).toContainEqual({ type: 'reveal' });
+  });
+  it('bez nagrody: koniec bez reveal', () => {
+    const b = awake(); guide(b);
+    let t = 3000, a;
+    for (let leg = 1; leg <= 3; leg++) { b.handle({ type: 'arrived' }, t); a = b.handle({ type: 'near' }, t + 500); t += 2000; }
+    expect(a).not.toContainEqual({ type: 'reveal' });
+  });
+});
