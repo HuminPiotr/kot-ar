@@ -244,6 +244,23 @@ test.describe('iPhone (emulacja): pełny AR', () => {
     await page.waitForFunction(() => window.__kot.state !== 'hidden', null, { timeout: 5000 });
   });
 
+  test('prezenter ukrywa skarb (menu → Ukryj skarb → stuknięcie)', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+    await page.click('#start');
+    await page.waitForFunction(() => window.__kot.mode === 'slam' && window.__kot.aim === 'floor', null, { timeout: 30000 });
+    await page.touchscreen.tap(195, 500);
+    await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 15000 });
+    await page.click('#menu-toggle');
+    await page.click('[data-action="hide"]');
+    await expect(page.getByText('Wskaż kryjówkę')).toBeVisible();
+    await page.waitForFunction(() => window.__kot.aim === 'floor', null, { timeout: 10000 });
+    await page.touchscreen.tap(60, 40); // anywhere but the cat (it fills the emulated screen): the treasure goes into the ring
+    await page.waitForFunction(() => window.__kot.treasure === 'hidden', null, { timeout: 5000 });
+    await expect(page.getByText('Skarb ukryty')).toBeVisible();
+    expect(await page.evaluate(() => window.__kot.state)).not.toBe('hidden'); // the cat stays
+  });
+
   test('silnik AR pada przy starcie → wersja zapasowa z komunikatem i powodem', async ({ page }) => {
     await page.addInitScript(() => {
       let x;

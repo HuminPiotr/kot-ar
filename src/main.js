@@ -20,6 +20,8 @@ import { createPerfGuard } from './perf/perfGuard.js';
 import { createAppearBurst } from './fx/appearBurst.js';
 import { withTimeout } from './util/timeout.js';
 import { xr8Loaded, xr8Supported, startXr8, rayToFloor } from './ar/xr8Source.js';
+import { createTreasure } from './treasure/treasure.js';
+import { createInventory } from './ui/inventory.js';
 import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow } from './cat/locomotion.js';
 
 window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
@@ -73,11 +75,15 @@ function degradeToTouch() {
   kot.handTracker = 'off';
   kot.mode = 'touch';
   onboarding.skip(); onboardingView?.refresh();
+  toast('Tryb dotykowy: przeciągnij kota palcem');
+}
+
+function toast(text, ms = 3500) {
   const t = document.createElement('div');
-  t.textContent = 'Tryb dotykowy: przeciągnij kota palcem';
+  t.textContent = text;
   t.setAttribute('style', 'position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);background:#1d1640d9;color:#fff;border-radius:999px;padding:8px 14px;font:600 14px system-ui,-apple-system,sans-serif;transition:opacity .4s');
   ui.append(t);
-  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, 3500);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, ms);
 }
 
 function startHands() {
@@ -380,14 +386,14 @@ function enterSlam(xr) {
 }
 
 // Aiming ring + tap to place; also used by "Postaw ponownie" from the touch menu.
-function aimAndPlace(first) {
+// Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
+// with the same three.js camera that draws the cat, so things land exactly on the ring.
+// Used to place the cat and to hide the treasure. Taps on buttons or the cat don't count.
+function aimAt({ hint: text, onPlace }) {
   const hint = document.createElement('div');
   hint.className = 'slam-hint';
-  hint.textContent = 'Wyceluj kółkiem w podłogę 1–2 m przed sobą i stuknij';
+  hint.textContent = text;
   ui.append(hint);
-
-  // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
-  // with the same three.js camera that draws the cat, so the cat lands exactly on the ring.
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(SLAM.catHeightM * 0.4, SLAM.catHeightM * 0.52, 48).rotateX(-Math.PI / 2), // about the cat's footprint
     new THREE.MeshBasicMaterial({ color: 0xff9a3d, transparent: true, opacity: 0.9, depthTest: false }),
@@ -404,19 +410,46 @@ function aimAndPlace(first) {
     if (aim) { ring.position.set(aim.x, 0.002, aim.z); ring.scale.setScalar(1 + 0.06 * Math.sin(now / 180)); }
     kot.aim = aim ? 'floor' : 'none';
   });
-
   const onTap = (e) => {
     if (e.target.closest?.('button, [data-action]')) return;
+    if (brain?.state !== 'hidden' && kot.catScreenRect && isNearCat({ x: e.clientX, y: e.clientY }, kot.catScreenRect, 0.15)) return;
     if (!aim) { hint.textContent = 'Opuść telefon – kółko musi leżeć na podłodze 1–2 m przed tobą'; return; }
     removeEventListener('pointerdown', onTap);
     hint.remove();
     stage.scene.remove(ring);
-    placeCatAt(new THREE.Vector3(aim.x, 0, aim.z));
-    catAppears();
-    if (first) { setupTouch(); startHands(); } // hands load after placing (as before; loading them
-                                               // while the AR engine starts was reverted)
+    kot.aim = 'done';
+    onPlace(new THREE.Vector3(aim.x, 0, aim.z));
   };
   addEventListener('pointerdown', onTap);
+}
+
+function aimAndPlace(first) {
+  aimAt({
+    hint: 'Wyceluj kółkiem w podłogę 1–2 m przed sobą i stuknij',
+    onPlace: (point) => {
+      placeCatAt(point);
+      catAppears();
+      if (first) { setupTouch(); startHands(); } // hands load after placing (loading them
+                                                 // while the AR engine starts was reverted)
+    },
+  });
+}
+
+// --- treasure --------------------------------------------------------------
+let treasureP = null, treasure = null, inventory = null; // treasure: set once the models load
+function ensureTreasure() {
+  if (!treasureP) treasureP = createTreasure(stage.scene, { h: catH() }).then((t) => (treasure = t));
+  return treasureP;
+}
+function hideTreasure() {
+  aimAt({
+    hint: 'Wskaż kryjówkę skarbu i stuknij',
+    onPlace: async (point) => {
+      (await ensureTreasure()).hide(point);
+      brain.toTreasure = true;
+      toast('Skarb ukryty 🤫');
+    },
+  });
 }
 
 function placeAgain() {
@@ -464,9 +497,10 @@ function setupTouch() {
     isOnCat: (p) => !!kot.catScreenRect && isNearCat(p, kot.catScreenRect, 0.15),
     onMenu: (action) => {
       if (action === 'replace') { placeAgain(); return; }
+      if (action === 'hide') { hideTreasure(); return; }
       onboardingEvent(`menu:${action}`); applyActions(brain.handle({ type: 'menu', action }, performance.now()));
     },
-    extraActions: kot.mode === 'slam' ? [['replace', 'Postaw ponownie']] : [],
+    extraActions: kot.mode === 'slam' ? [['hide', 'Ukryj skarb'], ['replace', 'Postaw ponownie']] : [],
     onDragStart: (p) => { onboardingEvent('grab'); handScreen = p; setCarryTarget(p); applyActions(brain.handle({ type: 'grab' }, performance.now())); },
     onDragMove: (p) => { handScreen = p; if (carry.on) setCarryTarget(p); },
     onDragEnd: () => applyActions(brain.handle({ type: 'release' }, performance.now())),
@@ -534,6 +568,8 @@ function frameLoop(dt, now) {
   applyDangle(cat.bones, { vel, t: now / 1000, weight: carry.weight });
   kot.catHeight = cat.root.position.y - ground.y;
   kot.catScreenRect = stage.projectRect(cat.root);
+  treasure?.update(dt);
+  kot.treasure = treasure?.state.phase ?? 'none';
   kot.clip = animator.current();
 }
 stage.onFrame(frameLoop);
