@@ -1,3 +1,4 @@
+import { fullWindowCanvasModule } from '../src/ar/fullWindowCanvas.js';
 // THROWAWAY spike (Task 10): can 8th Wall SLAM and MediaPipe hands share the
 // camera on an iPhone, fast enough? Shows numbers in the corner.
 import * as THREE from 'three';
@@ -77,6 +78,7 @@ go.addEventListener('click', async (ev) => {
     XR8.GlTextureRenderer.pipelineModule(),
     XR8.Threejs.pipelineModule(),
     XR8.XrController.pipelineModule(),
+    fullWindowCanvasModule(),
     XR8.CameraPixelArray.pipelineModule({ luminance: false, maxDimension: 320 }),
     handsModule,
     {
@@ -142,11 +144,7 @@ go.addEventListener('click', async (ev) => {
       onTrackingStatus: ({ status, reason }) => { stats.scale = `${status}${reason ? ' / ' + reason : ''}`; },
     },
   ]);
-  // Full-window canvas (what XRExtras.FullWindowCanvas does): without it the camera
-  // picture is drawn into the canvas's default 300×150 pixels.
   const canvas = document.querySelector('#xr');
-  const fit = () => { const r = Math.min(devicePixelRatio, 2); canvas.width = Math.round(innerWidth * r); canvas.height = Math.round(innerHeight * r); };
-  fit(); addEventListener('resize', fit);
   XR8.run({ canvas });
   createHandTracker({ ...MP, maxFps: 12 }).then((t) => { tracker = t; }, (e) => { stats.hand = 'błąd: ' + e.message; });
   // double-tap the HUD to flip the landmark overlay if it is upside down

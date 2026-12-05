@@ -1,3 +1,4 @@
+import { fullWindowCanvasModule } from './fullWindowCanvas.js';
 // Stage 2: 8th Wall SLAM. The engine owns the camera: it draws the picture,
 // moves the three.js camera with the phone and finds points on the real table.
 // Hand tracking gets small copies of the camera frames (CameraPixelArray).
@@ -74,8 +75,6 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
   let last = performance.now(), lastCopy = 0;
   let tracking = 'LIMITED'; // 'NORMAL' once the engine has a good grip on the scene
 
-  const fit = () => { const r = Math.min(devicePixelRatio, 2); canvas.width = Math.round(innerWidth * r); canvas.height = Math.round(innerHeight * r); };
-  fit(); addEventListener('resize', fit);
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -95,7 +94,6 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
 
     function stop() {
       clearTimeout(timer);
-      removeEventListener('resize', fit);
       try { XR8.stop(); XR8.clearCameraPipelineModules(); } catch { /* not running */ }
     }
 
@@ -104,6 +102,7 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
       XR8.GlTextureRenderer.pipelineModule(),
       XR8.Threejs.pipelineModule(),
       XR8.XrController.pipelineModule(),
+      fullWindowCanvasModule(),
       XR8.CameraPixelArray.pipelineModule({ luminance: false, maxDimension: 320 }),
       {
         name: 'kot',

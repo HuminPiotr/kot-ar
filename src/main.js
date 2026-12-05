@@ -341,6 +341,16 @@ if (new URLSearchParams(location.search).has('kropki')) {
   c.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5');
   document.body.append(c);
   dotsCtx = c.getContext('2d');
+  const info = document.createElement('div');
+  info.setAttribute('style', 'position:fixed;right:6px;top:calc(6px + env(safe-area-inset-top));z-index:6;font:10px/1.3 ui-monospace,Menlo,monospace;color:#fff;background:#0008;padding:3px 6px;border-radius:6px;white-space:pre;pointer-events:none');
+  document.body.append(info);
+  setInterval(() => {
+    const xc = document.querySelector('#xr');
+    info.textContent = `tryb ${kot.mode} / ${kot.slam}\nekran ${innerWidth}×${innerHeight} @${devicePixelRatio}` +
+      (xc ? `\npłótno ${xc.width}×${xc.height}` : '') +
+      `\ndłonie ${handSource.videoWidth || handSource.width}×${handSource.videoHeight || handSource.height}` +
+      `\ncelownik ${kot.aim ?? '-'}  kot ${kot.state ?? '-'}`;
+  }, 500);
 }
 function drawDots(frame) {
   const c = dotsCtx.canvas;
