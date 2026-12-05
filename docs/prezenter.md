@@ -3,6 +3,7 @@
 **Link do demo:** https://kot-chowaniec.netlify.app/
 **Na pokaz:** https://kot-chowaniec.netlify.app/?pokaz – bez małego napisu z rozpoznanym gestem.
 **Plan B (prostsza wersja, kot przed kamerą):** https://kot-chowaniec.netlify.app/?pokaz&prosty
+**Ta ściąga z kodem QR (do druku):** https://kot-chowaniec.netlify.app/prezenter.html
 
 ## Przed pokazem (dzień wcześniej)
 - Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz. Pierwsze otwarcie pobiera ok. 25 MB (rozpoznawanie dłoni) – potem telefon ma to w pamięci. Inwestorzy otwierający link na swoich telefonach przez pierwsze 10–30 s (na LTE) mogą mieć tylko tryb dotykowy.

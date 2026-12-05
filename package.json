@@ -10,7 +10,8 @@
     "test": "vitest run",
     "smoke": "playwright test",
     "predev": "node scripts/copy-mediapipe.mjs",
-    "prebuild": "node scripts/copy-mediapipe.mjs"
+    "prebuild": "node scripts/copy-mediapipe.mjs",
+    "prezenter": "node scripts/build-prezenter.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.3.0",
@@ -19,6 +20,8 @@
   "devDependencies": {
     "@8thwall/engine-binary": "^1.0.0",
     "@playwright/test": "^1.65.2",
+    "marked": "^18.4.0",
+    "qrcode": "^1.5.4",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
   }
