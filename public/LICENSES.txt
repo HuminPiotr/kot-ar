@@ -23,3 +23,11 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
+--------------------------------------------------------------------------------
+Treasure models – CC0 1.0 (public domain), by Quaternius (https://quaternius.com):
+- models/chest.glb: "Chest" (animated: Chest_Open / Chest_Close), https://poly.pizza/m/eEcIqgJzJ1
+  (copy from github.com/DrawnUi/DrawnUi.Net, Assets/gift.glb, MODELS-LICENSE.txt)
+- models/key.glb: "Key", https://poly.pizza/m/dZzratHeeG
+  (copy from github.com/0auBSQ/OpenTaiko, my_room/Models/gold_key.glb, ASSETS.md)
+- models/key-icon.png: a render of key.glb.
