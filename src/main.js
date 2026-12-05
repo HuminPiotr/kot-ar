@@ -34,7 +34,7 @@ let stage = createStage(document.querySelector('#scene'), {
 });
 video.addEventListener('loadedmetadata', stage.resize);
 video.addEventListener('resize', stage.resize); // phone rotated: camera picture flips
-const sounds = createSounds('/sounds', { files: ['meow', 'meow_angry', 'purr'] }); // CC0 recordings, see LICENSES.txt
+const sounds = createSounds('/sounds'); // synthesized: the user preferred them to the CC0 recordings
 
 // Invisible floor that only receives the cat's shadow.
 const shadowFloor = new THREE.Mesh(new THREE.CircleGeometry(0.12, 48), new THREE.ShadowMaterial({ opacity: 0.28 }));

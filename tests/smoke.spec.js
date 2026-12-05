@@ -207,13 +207,13 @@ test('napis ładowania, dopóki rozpoznawanie dłoni się nie wczyta', async ({ 
   await expect(page.getByText('Ładuję rozpoznawanie dłoni')).toHaveCount(0);
 });
 
-test('prawdziwe nagrania kota się wczytują', async ({ page }) => {
-  const ok = [];
-  page.on('response', (r) => { if (/\/sounds\/(meow|meow_angry|purr)\.mp3$/.test(r.url()) && r.ok()) ok.push(r.url().split('/').pop()); });
+test('dźwięki syntetyczne (wybór użytkownika) – bez plików z nagraniami', async ({ page }) => {
+  const files = [];
+  page.on('request', (r) => { if (r.url().includes('/sounds/')) files.push(r.url()); });
   await page.goto('/');
   await start(page);
   await page.waitForTimeout(1000);
-  expect(ok.sort()).toEqual(['meow.mp3', 'meow_angry.mp3', 'purr.mp3']);
+  expect(files).toEqual([]);
 });
 
 test('„Uruchamiam kamerę…”, dopóki kamera nie ruszy', async ({ page }) => {
