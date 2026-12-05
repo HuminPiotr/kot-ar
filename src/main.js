@@ -267,7 +267,7 @@ function enterSlam(xr) {
   kot.mode = 'slam'; kot.slam = 'running';
   stage.stop();
   document.body.classList.add('slam');
-  stage = stageFrom({ ...xr, shadowSize: 0.75 });
+  stage = stageFrom({ ...xr, shadowSize: SLAM.catHeightM * 2.5 });
   catScale = SLAM.catHeightM / CAT.heightM;
   shadowFloor.scale.setScalar(catScale);
   burst = createAppearBurst(stage.scene);
@@ -282,7 +282,7 @@ function enterSlam(xr) {
   // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
   // with the same three.js camera that draws the cat, so the cat lands exactly on the ring.
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.11, 0.14, 48).rotateX(-Math.PI / 2),
+    new THREE.RingGeometry(SLAM.catHeightM * 0.4, SLAM.catHeightM * 0.52, 48).rotateX(-Math.PI / 2), // about the cat's footprint
     new THREE.MeshBasicMaterial({ color: 0xff9a3d, transparent: true, opacity: 0.9, depthTest: false }),
   );
   ring.visible = false;

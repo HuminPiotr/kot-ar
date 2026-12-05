@@ -14,7 +14,7 @@
 ## Uruchomienie (10 sekund)
 1. Otwórz link w Safari (iPhone) albo Chrome (Android).
 2. Dotknij **„Dotknij, aby obudzić kota”**. Zgódź się na **kamerę** i **ruch i orientację**.
-3. Powoli przesuń telefon w bok i wyceluj w **podłogę 1–2 m przed sobą** – na podłodze pojawi się **pomarańczowe kółko**. **Stuknij w ekran** – kot stanie w kółku. Kot (ok. 30 cm) wyskakuje z błysku i patrzy na ciebie; możesz go obejść.
+3. Powoli przesuń telefon w bok i wyceluj w **podłogę 1–2 m przed sobą** – na podłodze pojawi się **pomarańczowe kółko**. **Stuknij w ekran** – kot stanie w kółku. Kot wyskakuje z błysku i patrzy na ciebie; możesz go obejść.
 
 ## Co pokazać
 Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok. 30–40 cm od telefonu.
@@ -35,5 +35,6 @@ Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je ch
 - **Napis „Tryb dotykowy”**: telefon jest za wolny na rozpoznawanie dłoni – pokazuj dotykiem, wszystko działa.
 - **Brak dźwięku**: włącz dźwięk przełącznikiem z boku i odśwież stronę.
 - **Brak zgody na kamerę**: kot pojawi się na jasnym tle, obsługa dotykiem.
+- **Ruszaj telefonem płynnie** – szybkie machanie gubi śledzenie i kot może się przesunąć. Jeśli się przesunie, odśwież stronę i postaw go jeszcze raz.
 - **Kot pływa albo nie chce się postawić**: otwórz link **plan B** (`&prosty`) – kot stoi przed kamerą, stój wtedy w miejscu i tylko obracaj telefon.
 - **Brak internetu / cokolwiek innego**: pokaż film zapasowy.
