@@ -25,12 +25,17 @@ export function stageFrom({ scene, camera, renderer, onFrame, resize = () => {},
   function projectRect(obj) {
     const box = new THREE.Box3().setFromObject(obj);
     if (box.isEmpty()) return { x: 0, y: 0, w: 0, h: 0 };
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, seen = 0;
     for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
       v.set(cx, cy, cz).project(camera);
+      if (v.z > 1) continue; // behind the camera: its projection is mirrored nonsense
+      seen++;
       const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
       x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
     }
+    if (!seen) return null; // wholly behind the phone: not on screen
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(innerWidth, x1); y1 = Math.min(innerHeight, y1);
+    if (x1 <= x0 || y1 <= y0) return null; // off screen
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 

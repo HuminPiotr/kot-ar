@@ -40,6 +40,7 @@ Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je ch
 4. **Szczypnięcie przy kluczu** (albo stuknięcie) – klucz wlatuje do **ekwipunku** w lewym dolnym rogu.
 - Ruszaj się spokojnie – szybki ruch telefonu przesuwa kryjówkę. Ponowne „Ukryj skarb” zaczyna od nowa.
 - W planie B (bez pełnego AR) nie da się ukryć skarbu – skrzynia pojawia się obok kota na końcu „Chodź”.
+- **Po próbie przed pokazem odśwież stronę** – ekwipunek i skrzynia zaczną się od zera (w planie B skrzynia pojawia się raz na jedno otwarcie strony).
 
 **Pomysł na narrację:** „Chodź za mną” to zapowiedź gry miejskiej – kot jako przewodnik po okolicy. Najlepiej pokazać na korytarzu albo chodniku. Kot nie omija przeszkód – zostaw mu wolną drogę.
 

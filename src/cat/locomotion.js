@@ -82,3 +82,12 @@ export function legToward({ cat, target, h, maxLegH = 3, stopH = 0.9 }) {
   const k = (maxLegH * h) / d;
   return { x: cat.x + dx * k, z: cat.z + dz * k, final: false };
 }
+
+// Where the chest pops out: the hiding spot, but at least `minH` heights from the
+// cat (hidden right under it, the chest would come out inside the cat).
+export function chestSpot(spot, cat, h, minH = 1.2) {
+  const dx = spot.x - cat.x, dz = spot.z - cat.z, d = Math.hypot(dx, dz), min = minH * h;
+  if (d >= min) return { x: spot.x, z: spot.z };
+  const ux = d > 1e-6 ? dx / d : 1, uz = d > 1e-6 ? dz / d : 0;
+  return { x: cat.x + ux * min, z: cat.z + uz * min };
+}

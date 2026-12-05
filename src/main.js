@@ -22,7 +22,7 @@ import { withTimeout } from './util/timeout.js';
 import { xr8Loaded, xr8Supported, startXr8, rayToFloor } from './ar/xr8Source.js';
 import { createTreasure } from './treasure/treasure.js';
 import { createInventory } from './ui/inventory.js';
-import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow, legToward } from './cat/locomotion.js';
+import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow, legToward, chestSpot } from './cat/locomotion.js';
 
 window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
 
@@ -376,6 +376,7 @@ Promise.all([loadCat(CAT), PROSTY ? false : xr8Loaded()]).then(([c]) => {
 function catAppears() {
   applyActions(brain.handle({ type: 'appear' }, performance.now()));
   burst.fire(ground, catScale);
+  setTimeout(() => ensureTreasure().catch(() => {}), 0); // preload the chest + key models
   if (onboardingPending) { onboardingPending = false; onboardingView = renderOnboarding(ui, onboarding); }
 }
 
@@ -400,7 +401,9 @@ function enterSlam(xr) {
 // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
 // with the same three.js camera that draws the cat, so things land exactly on the ring.
 // Used to place the cat and to hide the treasure. Taps on buttons or the cat don't count.
+let aiming = null; // the one aiming session (cat placement or hiding); a new one replaces it
 function aimAt({ hint: text, onPlace }) {
+  aiming?.cancel();
   const hint = document.createElement('div');
   hint.className = 'slam-hint';
   hint.textContent = text;
@@ -425,12 +428,20 @@ function aimAt({ hint: text, onPlace }) {
     if (e.target.closest?.('button, [data-action]')) return;
     if (brain?.state !== 'hidden' && kot.catScreenRect && isNearCat({ x: e.clientX, y: e.clientY }, kot.catScreenRect, 0.15)) return;
     if (!aim) { hint.textContent = 'Opuść telefon – kółko musi leżeć na podłodze 1–2 m przed tobą'; return; }
-    removeEventListener('pointerdown', onTap);
-    hint.remove();
-    stage.scene.remove(ring);
+    session.cancel();
     kot.aim = 'done';
     onPlace(new THREE.Vector3(aim.x, 0, aim.z));
   };
+  const session = {
+    cancel() {
+      removeEventListener('pointerdown', onTap);
+      hint.remove();
+      stage.scene.remove(ring);
+      ring.geometry.dispose(); ring.material.dispose();
+      if (aiming === session) aiming = null;
+    },
+  };
+  aiming = session;
   addEventListener('pointerdown', onTap);
 }
 
@@ -447,29 +458,34 @@ function aimAndPlace(first) {
 }
 
 // --- treasure --------------------------------------------------------------
-let treasureP = null, treasure = null, inventory = null; // treasure: set once the models load
+let treasureP = null, treasure = null, inventory = null, keyHinted = false; // treasure: set once the models load
 function ensureTreasure() {
-  if (!treasureP) treasureP = createTreasure(stage.scene, { h: catH() }).then((t) => (treasure = t));
+  if (!treasureP) {
+    treasureP = createTreasure(stage.scene, { h: catH() }).then((t) => (treasure = t));
+    treasureP.catch((e) => { console.warn('treasure models failed', e); treasureP = null; });
+  }
   return treasureP;
 }
 function hideTreasure() {
   aimAt({
     hint: 'Wskaż kryjówkę skarbu i stuknij',
     onPlace: async (point) => {
-      (await ensureTreasure()).hide(point);
-      toast('Skarb ukryty 🤫');
+      try { (await ensureTreasure()).hide(point); toast('Skarb ukryty 🤫'); }
+      catch { toast('Nie udało się wczytać skarbu – sprawdź internet i spróbuj jeszcze raz'); }
     },
   });
 }
 
 // The cat got there (or, in plan B, finished guiding): the chest pops out – at the
 // hiding spot, or beside the cat – facing you.
+let chestBurst = null; // its own sparkle: the cat's `burst` also drives the cat's pop-in scale
 async function revealTreasure() {
-  const t = await ensureTreasure();
+  let t;
+  try { t = await ensureTreasure(); } catch { return; }
   const h = catH(), p = cat.root.position;
   const cam = stage.camera.getWorldPosition(new THREE.Vector3());
   let at;
-  if (t.state.phase === 'hidden') at = new THREE.Vector3(t.state.spot.x, 0, t.state.spot.z);
+  if (t.state.phase === 'hidden') { const c = chestSpot(t.state.spot, { x: p.x, z: p.z }, h); at = new THREE.Vector3(c.x, 0, c.z); }
   else { // beside the cat, on the side of the middle of the view (so both stay in frame)
     const fwd = flat(stage.camera.getWorldDirection(new THREE.Vector3())).normalize();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -479,8 +495,10 @@ async function revealTreasure() {
   at.y = kot.mode === 'slam' ? 0 : ground.y;
   const to = flat(cam).sub(at);
   t.revealAt(at, Math.atan2(to.x, to.z));
-  burst.fire(at, catScale * 0.7);
+  chestBurst ??= createAppearBurst(stage.scene);
+  chestBurst.fire(at, catScale * 0.7);
   sounds.play('pop');
+  toast('Skarb! Podejdź albo stuknij skrzynię');
 }
 
 function openChest() {
@@ -627,6 +645,9 @@ function frameLoop(dt, now) {
   kot.catHeight = cat.root.position.y - ground.y;
   kot.catScreenRect = stage.projectRect(cat.root);
   treasure?.update(dt);
+  chestBurst?.update(dt);
+  if (treasure?.key.visible && !keyHinted) { keyHinted = true; toast('Uszczypnij albo stuknij klucz, żeby go zabrać'); }
+  if (treasure && !treasure.key.visible) keyHinted = false;
   const phase = treasure?.state.phase ?? 'none';
   kot.treasure = phase;
   brain.toTreasure = phase === 'hidden';

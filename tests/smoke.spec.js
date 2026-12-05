@@ -290,6 +290,17 @@ test.describe('iPhone (emulacja): pełny AR', () => {
     expect(closest).toBeLessThan(d0 * 0.8); // it walked towards the hiding spot
   });
 
+  test('drugie „Ukryj skarb” nie otwiera drugiego celownika', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+    await page.click('#start');
+    await page.waitForFunction(() => window.__kot.mode === 'slam' && window.__kot.aim === 'floor', null, { timeout: 30000 });
+    await page.touchscreen.tap(195, 500);
+    await page.waitForFunction(() => window.__kot.state === 'idle', null, { timeout: 15000 });
+    for (let i = 0; i < 2; i++) { await page.click('#menu-toggle'); await page.click('[data-action="hide"]'); }
+    expect(await page.locator('.slam-hint').count()).toBe(1);
+  });
+
   test('silnik AR pada przy starcie → wersja zapasowa z komunikatem i powodem', async ({ page }) => {
     await page.addInitScript(() => {
       let x;
@@ -328,4 +339,26 @@ test('plan B: „Chodź” kończy się skrzynią, klucz trafia do ekwipunku', a
   await page.click('[data-action="come"]');
   await page.waitForFunction(() => window.__kot.state === 'trick' || window.__kot.state === 'idle', null, { timeout: 60000 });
   expect(await page.evaluate(() => window.__kot.treasure)).toBe('taken');
+});
+
+test('plan B: skrzynia wczytana wcześniej, kot nie znika przy błysku, są podpowiedzi', async ({ page }) => {
+  let chestAsked = null;
+  page.on('request', (r) => { if (r.url().endsWith('/models/chest.glb') && chestAsked === null) chestAsked = Date.now(); });
+  await page.goto('/?test');
+  await start(page);
+  await page.waitForTimeout(500);
+  expect(chestAsked).not.toBeNull(); // preloaded once the cat is out
+  await page.evaluate(() => { window.__kot.speed = 5; });
+  await page.click('#menu-toggle');
+  await page.click('[data-action="come"]');
+  await page.waitForFunction(() => window.__kot.treasure === 'shown', null, { timeout: 60000 });
+  const w0 = await page.evaluate(() => window.__kot.catScreenRect.w);
+  let minW = w0;
+  for (let i = 0; i < 12; i++) { await page.waitForTimeout(100); minW = Math.min(minW, await page.evaluate(() => window.__kot.catScreenRect.w)); }
+  expect(minW).toBeGreaterThan(w0 * 0.85);
+  await expect(page.getByText('stuknij skrzynię')).toBeVisible();
+  await page.waitForFunction(() => window.__kot.chestRect?.w > 10, null, { timeout: 5000 });
+  await tapRect(page, 'chestRect');
+  await page.waitForFunction(() => window.__kot.keyRect?.w > 5, null, { timeout: 10000 });
+  await expect(page.getByText('stuknij klucz')).toBeVisible();
 });

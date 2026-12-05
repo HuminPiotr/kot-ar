@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow, legToward } from '../src/cat/locomotion.js';
+import { stepToward, landingHeight, screenToFeed, guideLegTarget, shouldFollow, legToward, chestSpot } from '../src/cat/locomotion.js';
 
 describe('stepToward', () => {
   it('idzie w stronę celu z zadaną prędkością', () => {
@@ -105,5 +105,15 @@ describe('guideLegTarget w wąskim kadrze (etap 1, pion)', () => {
       cat = guideLegTarget({ cat, cam, camFwd: fwd, h, leg, sideways: true });
       expect(Math.abs(cat.x)).toBeLessThanOrEqual(0.6 * h + 1e-9);
     }
+  });
+});
+
+describe('chestSpot', () => {
+  it('kryjówka pod kotem → skrzynia odsunięta na 1,2h', () => {
+    const p = chestSpot({ x: 0.1, z: -1 }, { x: 0, z: -1 }, 0.6);
+    expect(Math.hypot(p.x - 0, p.z + 1)).toBeCloseTo(0.72);
+  });
+  it('kryjówka dalej niż 1,2h → bez zmian', () => {
+    expect(chestSpot({ x: 2, z: -1 }, { x: 0, z: -1 }, 0.6)).toEqual({ x: 2, z: -1 });
   });
 });

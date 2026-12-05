@@ -11,15 +11,20 @@ export function createInventory(uiEl, { slots = 3 } = {}) {
 
   return {
     items,
+    // The same item again (e.g. a rehearsal before the pitch) flies into its own slot.
     add(item, fromPx = null) {
-      const slot = bar.children[items.length];
+      const have = items.findIndex((i) => i.id === item.id);
+      const slot = bar.children[have >= 0 ? have : items.length];
       if (!slot) return false;
-      items.push(item);
       bar.hidden = false;
-      const img = Object.assign(document.createElement('img'), { src: item.img, alt: item.label });
-      slot.dataset.item = item.id;
-      slot.title = item.label;
-      slot.append(img);
+      let img = slot.children[0];
+      if (have < 0) {
+        items.push(item);
+        img = Object.assign(document.createElement('img'), { src: item.img, alt: item.label });
+        slot.dataset.item = item.id;
+        slot.title = item.label;
+        slot.append(img);
+      }
       if (fromPx) { // fly from where it was taken
         const r = slot.getBoundingClientRect();
         const dx = fromPx.x - (r.left + r.width / 2), dy = fromPx.y - (r.top + r.height / 2);
