@@ -255,7 +255,14 @@ test.describe('iPhone (emulacja): pełny AR', () => {
     await page.click('[data-action="hide"]');
     await expect(page.getByText('Wskaż kryjówkę')).toBeVisible();
     await page.waitForFunction(() => window.__kot.aim === 'floor', null, { timeout: 10000 });
-    await page.touchscreen.tap(60, 40); // anywhere but the cat (it fills the emulated screen): the treasure goes into the ring
+    // anywhere but the cat (it fills much of the emulated screen): the treasure goes into the ring
+    const free = await page.evaluate(() => {
+      const r = window.__kot.catScreenRect, m = 0.2;
+      const pts = [[195, 30], [20, 330], [370, 330], [20, 60], [370, 60], [195, 640]];
+      return pts.find(([x, y]) => !(x >= r.x - r.w * m && x <= r.x + r.w * (1 + m) && y >= r.y - r.h * m && y <= r.y + r.h * (1 + m))
+        && !document.elementFromPoint(x, y)?.closest('button, [data-action]')) || [195, 30];
+    });
+    await page.touchscreen.tap(free[0], free[1]);
     await page.waitForFunction(() => window.__kot.treasure === 'hidden', null, { timeout: 5000 });
     await expect(page.getByText('Skarb ukryty')).toBeVisible();
     expect(await page.evaluate(() => window.__kot.state)).not.toBe('hidden'); // the cat stays
