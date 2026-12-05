@@ -131,3 +131,12 @@ describe('pięść a szczypanie', () => {
     expect(seen).toEqual(['fist']);
   });
 });
+
+describe('kciuk w górę', () => {
+  it('przytrzymany kciuk → thumb_up', () => {
+    const c = createGestureClassifier(GESTURE);
+    const seen = [];
+    for (let t = 0; t <= 400; t += 100) seen.push(...c.update(hand({ gesture: 'Thumb_Up' }), t).map((e) => e.type).filter((x) => x === 'thumb_up'));
+    expect(seen).toEqual(['thumb_up']);
+  });
+});

@@ -7,6 +7,7 @@ export function createSounds(baseUrl = '/sounds', {
   files = [], // names that have a real recording in baseUrl; the rest are synthesized
   AudioContextImpl = globalThis.AudioContext || globalThis.webkitAudioContext,
   fetchImpl = globalThis.fetch?.bind(globalThis),
+  navigatorImpl = globalThis.navigator,
 } = {}) {
   let ctx = null;
   const buffers = {};
@@ -80,6 +81,8 @@ export function createSounds(baseUrl = '/sounds', {
 
   return {
     async unlock() {
+      // Safari 17+: 'playback' keeps sound on even with the ring/silent switch on silent.
+      safe(() => { if (navigatorImpl?.audioSession) navigatorImpl.audioSession.type = 'playback'; });
       if (!AudioContextImpl) return;
       ctx = safe(() => new AudioContextImpl());
       if (!ctx) return;

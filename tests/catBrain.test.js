@@ -144,3 +144,112 @@ describe('leżący kot nie kręci głową', () => {
     expect(b.handle({ type: 'open_palm' }, 3500)).toContainEqual({ type: 'look', target: 'camera' });
   });
 });
+
+const walk = (mode, pace = 'walk') => ({ type: 'walk', mode, pace });
+
+describe('chodź za mną (prowadzenie)', () => {
+  it('kciuk w górę: kot rusza, nie śledzi wzrokiem', () => {
+    const b = awake();
+    const a = b.handle({ type: 'thumb_up' }, 2000);
+    expect(b.state).toBe('guiding');
+    expect(a).toContainEqual(walk('guide'));
+    expect(a).toContainEqual({ type: 'play', clip: 'walk', loop: true });
+    expect(a).toContainEqual({ type: 'look', target: 'none' });
+  });
+  it('przycisk „Chodź” działa tak samo', () => {
+    const b = awake();
+    expect(b.handle({ type: 'menu', action: 'come' }, 2000)).toContainEqual(walk('guide'));
+  });
+  it('po dojściu odwraca się i woła', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    const a = b.handle({ type: 'arrived' }, 3000);
+    expect(a).toContainEqual({ type: 'face', target: 'camera' });
+    expect(a).toContainEqual({ type: 'play', clip: 'call', loop: false, then: 'idle' });
+    expect(a).toContainEqual({ type: 'sound', name: 'meow' });
+    expect(b.state).toBe('guiding');
+  });
+  it('„blisko” w trakcie chodu nic nie robi; po zawołaniu – kolejny odcinek', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    expect(b.handle({ type: 'near' }, 2500)).toEqual([]);
+    b.handle({ type: 'arrived' }, 3000);
+    expect(b.handle({ type: 'near' }, 4000)).toContainEqual(walk('guide'));
+  });
+  it('po trzech odcinkach siada i mruczy', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    let t = 3000;
+    for (let leg = 1; leg < 3; leg++) { b.handle({ type: 'arrived' }, t); b.handle({ type: 'near' }, t + 500); t += 2000; }
+    b.handle({ type: 'arrived' }, t);
+    const a = b.handle({ type: 'near' }, t + 500);
+    expect(a).toContainEqual({ type: 'play', clip: 'sit', loop: false, then: 'idle' });
+    expect(a).toContainEqual({ type: 'sound', name: 'purr' });
+    expect(b.state).toBe('trick');
+  });
+  it('pięść przerywa prowadzenie', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    const a = b.handle({ type: 'fist' }, 2500);
+    expect(a).toContainEqual({ type: 'stop' });
+    expect(a).toContainEqual({ type: 'play', clip: 'death', loop: false });
+    expect(b.state).toBe('trick');
+  });
+  it('chwyt w trakcie chodu zatrzymuje i podnosi', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    const a = b.handle({ type: 'grab' }, 2500);
+    expect(a).toContainEqual({ type: 'stop' });
+    expect(b.state).toBe('carried');
+  });
+  it('kot nie zasypia w trakcie prowadzenia', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    expect(b.tick(2000 + SLEEP_AFTER_MS + 1000)).toEqual([]);
+    expect(b.state).toBe('guiding');
+  });
+});
+
+describe('kot idzie za tobą', () => {
+  it('daleko → idzie', () => {
+    const b = awake();
+    const a = b.handle({ type: 'far', run: false }, 2000);
+    expect(b.state).toBe('following');
+    expect(a).toContainEqual(walk('follow'));
+    expect(a).toContainEqual({ type: 'play', clip: 'walk', loop: true });
+  });
+  it('bardzo daleko → biegnie', () => {
+    const b = awake();
+    const a = b.handle({ type: 'far', run: true }, 2000);
+    expect(a).toContainEqual(walk('follow', 'run'));
+    expect(a).toContainEqual({ type: 'play', clip: 'run', loop: true });
+  });
+  it('śpiący kot budzi się i idzie', () => {
+    const b = awake();
+    b.tick(SLEEP_AFTER_MS + 2000);
+    expect(b.state).toBe('sleeping');
+    expect(b.handle({ type: 'far', run: false }, 30000)).toContainEqual(walk('follow'));
+  });
+  it('w trakcie prowadzenia ignoruje oddalenie', () => {
+    const b = awake();
+    b.handle({ type: 'thumb_up' }, 2000);
+    expect(b.handle({ type: 'far', run: false }, 2500)).toEqual([]);
+  });
+  it('po dojściu siada przodem do ciebie', () => {
+    const b = awake();
+    b.handle({ type: 'far', run: false }, 2000);
+    const a = b.handle({ type: 'arrived' }, 4000);
+    expect(a).toContainEqual({ type: 'face', target: 'camera' });
+    expect(a).toContainEqual({ type: 'play', clip: 'sit', loop: false, then: 'idle' });
+    expect(b.state).toBe('trick');
+  });
+});
+
+describe('pogłaskanie w trakcie sztuczki', () => {
+  it('wraca do idle', () => {
+    const b = awake();
+    b.handle({ type: 'fist' }, 2000);
+    b.handle({ type: 'tap_cat' }, 3000);
+    expect(b.state).toBe('idle');
+  });
+});

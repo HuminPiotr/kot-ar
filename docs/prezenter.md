@@ -24,14 +24,18 @@ Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok.
 | ✋ otwarta dłoń (przytrzymaj chwilę) | siada |
 | ✊ pięść („bang!”) | pada na plecy |
 | 👋 machanie | miauczy |
+| 👍 kciuk w górę (przytrzymaj) | **„chodź za mną”** – kot odchodzi kawałek, odwraca się i woła; podejdź, a poprowadzi dalej (3 razy), potem siada |
+| odejdź od kota na ok. 2 m | kot **idzie (albo biegnie) za tobą** i siada przed tobą |
 | 🤏 szczypnięcie przy kocie, przesuwanie | łapiesz go – zwisa i macha łapkami |
-| rozwarcie palców | spada, otrząsa się, mruczy |
+| rozwarcie palców | spada, otrząsa się, mruczy; nad łóżkiem/stołem/kanapą z fakturą ląduje na meblu |
 | nic przez 20 s | zasypia; machnij albo stuknij, żeby obudzić |
 
 Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je chowa).
 
+**Pomysł na narrację:** „Chodź za mną” to zapowiedź gry miejskiej – kot jako przewodnik po okolicy. Najlepiej pokazać na korytarzu albo chodniku. Kot nie omija przeszkód – zostaw mu wolną drogę.
+
 ## Gdy coś nie działa
-- **Kot nie reaguje na dłoń** (ciemno, rękaw, dłoń za blisko): użyj **łapki w prawym dolnym rogu** – menu: Siad, Padnij, Miau, Śpij. Kota można też **przeciągnąć palcem** po ekranie.
+- **Kot nie reaguje na dłoń** (ciemno, rękaw, dłoń za blisko): użyj **łapki w prawym dolnym rogu** – menu: Siad, Padnij, Miau, Chodź, Śpij. Kota można też **przeciągnąć palcem** po ekranie.
 - **Napis „Tryb dotykowy”**: telefon jest za wolny na rozpoznawanie dłoni – pokazuj dotykiem, wszystko działa.
 - **Brak dźwięku**: włącz dźwięk przełącznikiem z boku i odśwież stronę.
 - **Brak zgody na kamerę**: kot pojawi się na jasnym tle, obsługa dotykiem.

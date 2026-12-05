@@ -1,7 +1,7 @@
 // Touch controls that work without hand tracking: drag the cat to carry it,
 // tap it to pet it, and a small corner menu with every trick.
 const ACTIONS = [
-  ['sit', 'Siad'], ['play_dead', 'Padnij'], ['meow', 'Miau'], ['sleep', 'Śpij'],
+  ['sit', 'Siad'], ['play_dead', 'Padnij'], ['meow', 'Miau'], ['come', 'Chodź'], ['sleep', 'Śpij'],
 ];
 
 export function createTouchFallback(uiEl, { isOnCat, onMenu, onDragStart, onDragMove, onDragEnd, onTapCat }) {

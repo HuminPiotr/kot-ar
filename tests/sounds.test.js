@@ -57,3 +57,12 @@ describe('przerwany dźwięk na iOS', () => {
     expect(made.state).toBe('running');
   });
 });
+
+describe('dźwięk przy wyciszonym telefonie', () => {
+  it('unlock ustawia audioSession na playback', async () => {
+    const nav = { audioSession: { type: 'auto' } };
+    const s = createSounds('/sounds', { AudioContextImpl: InterruptedAudioContext, navigatorImpl: nav });
+    await s.unlock();
+    expect(nav.audioSession.type).toBe('playback');
+  });
+});

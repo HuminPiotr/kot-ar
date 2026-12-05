@@ -182,3 +182,26 @@ test('?prosty wymusza wersję z pierwszego etapu', async ({ page }) => {
   expect(await page.evaluate(() => window.__kot.slam)).toBe('skipped');
   expect(await page.evaluate(() => window.__kot.mode)).toBe('camera');
 });
+
+test('„Chodź” z menu: kot odchodzi, odwraca się i woła', async ({ page }) => {
+  await page.goto('/?test');
+  await start(page);
+  const before = await page.evaluate(() => window.__kot.catScreenRect);
+  await page.click('#menu-toggle');
+  await page.click('[data-action="come"]');
+  expect(await page.evaluate(() => window.__kot.state)).toBe('guiding');
+  await page.waitForFunction(() => window.__kot.clip === 'walk', null, { timeout: 3000 });
+  // headless swiftshader renders ~4 fps (dt capped at 50 ms), so walking is slow here
+  await page.waitForFunction(() => window.__kot.clip === 'call', null, { timeout: 30000 });
+  const after = await page.evaluate(() => window.__kot.catScreenRect);
+  expect(after.h).toBeLessThan(before.h * 0.95); // walked away from the camera
+});
+
+test('napis ładowania, dopóki rozpoznawanie dłoni się nie wczyta', async ({ page }) => {
+  await page.route('**/gesture_recognizer.task', async (r) => { await new Promise((res) => setTimeout(res, 3000)); await r.continue(); });
+  await page.goto('/');
+  await start(page);
+  await expect(page.getByText('Ładuję rozpoznawanie dłoni')).toBeVisible();
+  await page.waitForFunction(() => window.__kot.handTracker === 'ready', null, { timeout: 30000 });
+  await expect(page.getByText('Ładuję rozpoznawanie dłoni')).toHaveCount(0);
+});

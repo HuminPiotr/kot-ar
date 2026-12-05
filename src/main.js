@@ -20,6 +20,7 @@ import { createPerfGuard } from './perf/perfGuard.js';
 import { createAppearBurst } from './fx/appearBurst.js';
 import { withTimeout } from './util/timeout.js';
 import { xr8Loaded, xr8Supported, startXr8, rayToFloor } from './ar/xr8Source.js';
+import { stepToward, landingHeight, screenToFeed } from './cat/locomotion.js';
 
 window.THREE = THREE; // 8th Wall's three.js module looks for a global THREE
 
@@ -80,7 +81,12 @@ function degradeToTouch() {
 
 function startHands() {
   kot.handTracker = 'loading';
-  createHandTracker(MP).then((t) => {
+  const pill = document.createElement('div');
+  pill.className = 'hands-loading';
+  pill.textContent = 'Ładuję rozpoznawanie dłoni…';
+  ui.append(pill);
+  const done = () => pill.remove();
+  createHandTracker(MP).finally(done).then((t) => {
     if (kot.mode === 'touch') return; // already degraded while loading
     tracker = t; kot.handTracker = 'ready';
     perf = createPerfGuard(); perfFrom = performance.now() + 2000;
@@ -168,12 +174,87 @@ function applyActions(actions) {
   for (const a of actions) {
     if (a.type === 'carry') {
       carry.on = a.on;
-      if (a.on) { carry.falling = false; carry.vel.set(0, 0, 0); } else { carry.falling = true; carry.yv = 0; }
-    } else if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
+      walk = null;
+      if (a.on) { carry.falling = false; carry.vel.set(0, 0, 0); } else { carry.falling = true; carry.yv = 0; ground.y = landingY(); }
+    } else if (a.type === 'walk') { walk = { mode: a.mode, pace: a.pace, target: null }; faceCam = false; }
+    else if (a.type === 'stop') walk = null;
+    else if (a.type === 'face') faceCam = true;
+    else if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
     else if (a.type === 'sound') sounds.play(a.name);
     else if (a.type === 'look') look.target = a.target;
   }
   kot.state = brain.state;
+}
+
+// --- walking ("come with me", following you) -----------------------------
+let walk = null;      // { mode: 'guide'|'follow', pace, target }
+let faceCam = false;  // turn round to face the camera
+let arrivedAt = -1, farSince = -1;
+const catH = () => CAT.heightM * catScale;
+const flat = (v) => new THREE.Vector3(v.x, 0, v.z);
+const turnToward = (yaw, dt, rate = 6) => {
+  const r = cat.root.rotation;
+  const diff = Math.atan2(Math.sin(yaw - r.y), Math.cos(yaw - r.y));
+  r.y += diff * Math.min(1, dt * rate);
+  return Math.abs(diff);
+};
+
+function stepWalk(dt, now) {
+  if (!brain || brain.state === 'hidden' || carry.on || carry.falling) return;
+  const h = catH(), p = cat.root.position;
+  const cam = stage.camera.getWorldPosition(new THREE.Vector3());
+  if (walk) {
+    if (walk.mode === 'guide' && !walk.target) {
+      let away = flat(p).sub(flat(cam));
+      if (away.lengthSq() < 1e-6) away = flat(stage.camera.getWorldDirection(new THREE.Vector3()));
+      walk.target = flat(p).addScaledVector(away.normalize(), 3 * h);
+    }
+    if (walk.mode === 'follow') { // a spot ~2 heights in front of you, on the floor
+      const fwd = flat(stage.camera.getWorldDirection(new THREE.Vector3())).normalize();
+      walk.target = flat(cam).addScaledVector(fwd, 2 * h);
+    }
+    const r = stepToward({ x: p.x, z: p.z }, walk.target, (walk.pace === 'run' ? 3 : 1.2) * h, dt);
+    p.x = r.x; p.z = r.z; p.y = ground.y;
+    turnToward(r.yaw, dt);
+    ground.set(p.x, ground.y, p.z);
+    shadowFloor.position.set(p.x, ground.y + 0.001, p.z);
+    stage.setGround(ground);
+    if (r.arrived) { walk = null; arrivedAt = now; applyActions(brain.handle({ type: 'arrived' }, now)); }
+  }
+  if (faceCam) {
+    const to = flat(cam).sub(flat(p));
+    if (turnToward(Math.atan2(to.x, to.z), dt, 5) < 0.05) faceCam = false;
+  }
+  // You came close (guiding) / walked away (following). Stage 1 can't see you move:
+  // the next leg starts by itself.
+  const d = flat(cam).distanceTo(flat(p));
+  if (brain.state === 'guiding' && !walk) {
+    const near = kot.mode === 'slam' ? d < 3 * h : arrivedAt >= 0 && now - arrivedAt > 2500;
+    if (near) applyActions(brain.handle({ type: 'near' }, now));
+  }
+  if (kot.mode === 'slam' && !walk && ['idle', 'trick', 'sleeping'].includes(brain.state) && d > 5 * h) {
+    if (farSince < 0) farSince = now;
+    if (now - farSince >= 1000) { farSince = -1; applyActions(brain.handle({ type: 'far', run: d > 8 * h }, now)); }
+  } else farSince = -1;
+}
+
+// After a drop in stage 2: land on furniture (bed, table, sofa) if 8th Wall has
+// points on it under the cat, otherwise on the floor.
+let xrRef = null;
+function landingY() {
+  if (!xrRef || kot.mode !== 'slam') return ground.y;
+  const p = cat.root.position;
+  const s = p.clone().project(stage.camera);
+  const sx = (s.x + 1) / 2, sy = (1 - s.y) / 2;
+  const size = { screenW: innerWidth, screenH: innerHeight, videoW: handSource.width, videoH: handSource.height };
+  const hits = [];
+  for (const dx of [-0.06, -0.03, 0, 0.03, 0.06]) for (const dy of [-0.02, 0.02, 0.06, 0.1, 0.14]) {
+    const f = screenToFeed(sx + dx, sy + dy, size);
+    hits.push(...(xrRef.hitTest(f.x, f.y, ['FEATURE_POINT']) || []));
+  }
+  const y = landingHeight(hits, { x: p.x, z: p.z }, catH());
+  kot.landedOn = y > 0 ? 'furniture' : 'floor';
+  return y;
 }
 
 // Stand the cat on the ground in front of the camera, facing it.
@@ -272,6 +353,7 @@ function enterSlam(xr) {
   shadowFloor.scale.setScalar(catScale);
   burst = createAppearBurst(stage.scene);
   handSource = xr.handCanvas;
+  xrRef = xr;
   stage.onFrame(frameLoop);
 
   const hint = document.createElement('div');
@@ -380,6 +462,7 @@ function frameLoop(dt, now) {
   const want = look.target === 'none' ? 0 : 1;
   look.weight += (want - look.weight) * Math.min(1, dt * 4);
   const vel = stepCarry(dt, now);
+  stepWalk(dt, now);
   cat.root.scale.setScalar(burst.update(dt) * catScale);
   if (shake >= 0) { // quick shake-off after landing
     shake += dt;

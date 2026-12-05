@@ -1,6 +1,6 @@
 // Small pill showing the last recognised gesture (for testing; `?pokaz` hides it).
 const LABELS = {
-  hand_enter: 'dłoń w kadrze', hand_leave: 'brak dłoni', open_palm: 'otwarta dłoń', fist: 'pięść',
+  hand_enter: 'dłoń w kadrze', hand_leave: 'brak dłoni', open_palm: 'otwarta dłoń', fist: 'pięść', thumb_up: 'kciuk w górę',
   wave: 'machanie', pinch_start: 'chwyt', pinch_end: 'puszczenie',
 };
 

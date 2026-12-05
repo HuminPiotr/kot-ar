@@ -78,7 +78,7 @@ export function createGestureClassifier(opts = GESTURE) {
     track.push({ t: now, x: lm[WRIST].x });
     track = track.filter((s) => s.t >= now - o.waveWindowMs);
 
-    const name = frame.gesture === 'Open_Palm' ? 'open_palm' : frame.gesture === 'Closed_Fist' ? 'fist' : null;
+    const name = { Open_Palm: 'open_palm', Closed_Fist: 'fist', Thumb_Up: 'thumb_up' }[frame.gesture] ?? null;
     if (!name) { held = null; firedHold = false; return out; }
 
     if (name === 'open_palm' && now >= cooldownUntil && waveDetected()) {

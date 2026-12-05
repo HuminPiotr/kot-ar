@@ -10,7 +10,7 @@ export function createCatAnimator(root, clips) {
     if (e.action === current && then) { const next = then; then = null; play(next, { loop: true }); }
   });
 
-  function play(name, { loop = false, fade = 0.25, then: next, startAt = 0 } = {}) {
+  function play(name, { loop = false, fade = 0.35, then: next, startAt = 0 } = {}) {
     const clip = byName[name];
     if (!clip) return;
     const a = mixer.clipAction(clip);
