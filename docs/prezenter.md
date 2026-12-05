@@ -12,7 +12,7 @@
 - Miej w telefonie film zapasowy (`demo-zapas.mp4`).
 
 ## Uruchomienie (10 sekund)
-1. Otwórz link w Safari (iPhone) albo Chrome (Android).
+1. Otwórz link w **Safari** (iPhone) albo **Chrome** (Android). Na iPhonie inne przeglądarki (np. Chrome, Opera) mogą nie uruchomić pełnego AR – wtedy na dole pojawi się napis „Pełny AR nie ruszył” i włączy się wersja uproszczona.
 2. Dotknij **„Dotknij, aby obudzić kota”**. Zgódź się na **kamerę** i **ruch i orientację**.
 3. Powoli przesuń telefon w bok i wyceluj w **podłogę 1–2 m przed sobą** – na podłodze pojawi się **pomarańczowe kółko**. **Stuknij w ekran** – kot stanie w kółku. Kot wyskakuje z błysku i patrzy na ciebie; możesz go obejść.
 
