@@ -65,14 +65,15 @@ export function xr8Supported() {
 // scale 'responsive': the world scale is fixed at start from `cameraHeightM` (phone held
 // standing), so the cat keeps its size; 'absolute' kept re-estimating it on the iPhone.
 // `onError`: failures after the engine has started (camera lost, app exception) – once.
-export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs = 30000, cameraHeightM = 1.3, onError = () => {} }) {
+// `imageTargets`: printed cards to track [{ name, src, width, height }] (the 3:4 image itself).
+export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs = 30000, cameraHeightM = 1.3, onError = () => {}, imageTargets = [] }) {
   const XR8 = window.XR8;
   const THREE = window.THREE;
   const handCanvas = document.createElement('canvas');
   const hctx = handCanvas.getContext('2d');
   const tmp = document.createElement('canvas');
   const tctx = tmp.getContext('2d');
-  const callbacks = [];
+  const callbacks = [], imageCbs = [];
   let last = performance.now(), lastCopy = 0;
   let tracking = 'LIMITED'; // 'NORMAL' once the engine has a good grip on the scene
 
@@ -102,7 +103,15 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
       try { XR8.stop(); XR8.clearCameraPipelineModules(); } catch { /* not running */ }
     }
 
-    XR8.XrController.configure({ scale: 'responsive' });
+    XR8.XrController.configure({
+      scale: 'responsive',
+      ...(imageTargets.length ? {
+        imageTargetData: imageTargets.map(({ name, src, width, height }) => ({
+          name, imagePath: src, type: 'PLANAR', metadata: {},
+          properties: { left: 0, top: 0, width, height, originalWidth: width, originalHeight: height, isRotated: false },
+        })),
+      } : {}),
+    });
     XR8.addCameraPipelineModules([
       XR8.GlTextureRenderer.pipelineModule(),
       XR8.Threejs.pipelineModule(),
@@ -120,6 +129,7 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
           resolve({
             scene, camera, renderer, handCanvas, stop,
             tracking: () => tracking,
+            onImage: (cb) => imageCbs.push(cb), // cb('found'|'updated'|'lost', detail)
             onFrame: (cb) => callbacks.push(cb),
             hitTest: (x, y, types) => XR8.XrController.hitTest(x, y, types),
             recenter: () => XR8.XrController.recenter(),
@@ -134,7 +144,13 @@ export function startXr8({ canvas, pixelsHz = 15, flipPixels = false, timeoutMs 
           for (const cb of callbacks) cb(dt, now);
         },
         onCameraStatusChange: ({ status }) => { if (status === 'failed') fail('camera failed'); },
-        listeners: [{ event: 'reality.trackingstatus', process: ({ detail }) => { tracking = detail?.status || tracking; } }],
+        listeners: [
+          { event: 'reality.trackingstatus', process: ({ detail }) => { tracking = detail?.status || tracking; } },
+          ...['found', 'updated', 'lost'].map((kind) => ({
+            event: `reality.image${kind}`,
+            process: ({ detail }) => { for (const cb of imageCbs) cb(kind, detail); },
+          })),
+        ],
         onException: (e) => fail(String(e?.message || e)),
       },
     ]);

@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests',
   testMatch: /.*\.spec\.js/,
+  globalSetup: './tests/global-setup.js',
   timeout: 60000,
   use: {
     baseURL: 'http://localhost:4173',

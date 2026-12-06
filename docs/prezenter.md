@@ -4,6 +4,7 @@
 **Na pokaz:** https://kot-chowaniec.netlify.app/?pokaz – bez małego napisu z rozpoznanym gestem.
 **Plan B (prostsza wersja, kot przed kamerą):** https://kot-chowaniec.netlify.app/?pokaz&prosty
 **Ta ściąga z kodem QR (do druku):** https://kot-chowaniec.netlify.app/prezenter.html
+**Karty do wydrukowania (kółko i krzyżyk, A4, druk 100%, może być czarno-biały):** `docs/karty-kot-ar.pdf`
 
 ## Przed pokazem (dzień wcześniej)
 - Otwórz link na telefonie, którym będziesz pokazywać, i przejdź cały scenariusz raz. Pierwsze otwarcie pobiera ok. 25 MB (rozpoznawanie dłoni) – potem telefon ma to w pamięci. Inwestorzy otwierający link na swoich telefonach przez pierwsze 10–30 s (na LTE) mogą mieć tylko tryb dotykowy.
@@ -15,7 +16,8 @@
 ## Uruchomienie (10 sekund)
 1. Otwórz link w **Safari** (iPhone) albo **Chrome** (Android). Na iPhonie sprawdzone: Safari i Chrome. W innej przeglądarce pełny AR może nie ruszyć – wtedy na dole pojawi się napis „Pełny AR nie ruszył” i włączy się wersja uproszczona; otwórz link w Safari.
 2. Dotknij **„Dotknij, aby obudzić kota”**. Zgódź się na **kamerę** i **ruch i orientację**.
-3. Powoli przesuń telefon w bok i wyceluj w **podłogę 1–2 m przed sobą** – na podłodze pojawi się **pomarańczowe kółko**. **Stuknij w ekran** – kot stanie w kółku. Kot wyskakuje z błysku i patrzy na ciebie; możesz go obejść.
+3. Połóż na podłodze **kartkę z kółkiem („DOM KOTA”)**, podejdź na **ok. pół metra** i skieruj na nią telefon – **kot wyskakuje na kartce**, bez stukania. Kartka to dom kota: gdy kot „odpłynie”, spójrz telefonem na kartkę – wraca na miejsce.
+   - Bez kartki: po 8 s pojawi się pomarańczowe kółko na podłodze – wyceluj i stuknij (stary sposób). Kot wyskakuje z błysku i patrzy na ciebie; możesz go obejść.
 
 ## Co pokazać
 Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok. 30–40 cm od telefonu.
@@ -33,9 +35,10 @@ Telefon trzymaj w jednej ręce, drugą rób gesty **przed tylnym aparatem**, ok.
 Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je chowa).
 
 ## Ukryty skarb (najlepszy moment pokazu)
-1. **Przed pokazem** (w tym samym uruchomieniu strony – po odświeżeniu skarb znika): postaw kota, menu łapki → **„Ukryj skarb”**, podejdź w miejsce kryjówki (np. za kanapę, 2–4 m dalej), wyceluj kółkiem w podłogę i **stuknij obok kota**. Napis „Skarb ukryty 🤫” – nic więcej nie zdradza kryjówki.
+1. **Przed pokazem** (w tym samym uruchomieniu strony – po odświeżeniu skarb znika): schowaj **kartkę z krzyżykiem („SKARB”)** w pokoju (np. za kanapą, 2–4 m od kota, leżącą płasko). Menu łapki → **„Ukryj skarb”**, podejdź do krzyżyka na **ok. pół metra** i skieruj na niego telefon. Napis „Skarb ukryty 🤫”.
+   - Bez kartki: zamiast krzyżyka możesz wycelować kółkiem w kryjówkę i stuknąć (obok kota).
 2. **Na pokazie**: inwestor pokazuje **👍** (albo menu → „Chodź”). Kot idzie w stronę kryjówki odcinkami; po każdym odwraca się i woła – **podejdź do niego**, wtedy prowadzi dalej.
-3. Przy kryjówce kot siada i miauczy, **wyskakuje skrzynia**. Podejdź bliżej (albo stuknij skrzynię) – otwiera się, **wylatuje złoty klucz**.
+3. Przy kryjówce kot siada i miauczy, **wyskakuje skrzynia** – a gdy telefon zobaczy krzyżyk, skrzynia stoi **dokładnie na nim**. Krzyżyk zobaczony przy przygotowaniach (bez „Ukryj skarb”) niczego nie zdradza. Podejdź bliżej (albo stuknij skrzynię) – otwiera się, **wylatuje złoty klucz**.
 4. **Szczypnięcie przy kluczu** (albo stuknięcie) – klucz wlatuje do **ekwipunku** w lewym dolnym rogu.
 - Ruszaj się spokojnie – szybki ruch telefonu przesuwa kryjówkę. Ponowne „Ukryj skarb” zaczyna od nowa.
 - W planie B (bez pełnego AR) nie da się ukryć skarbu – skrzynia pojawia się obok kota na końcu „Chodź”.

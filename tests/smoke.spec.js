@@ -362,3 +362,4 @@ test('plan B: skrzynia wczytana wcześniej, kot nie znika przy błysku, są podp
   await page.waitForFunction(() => window.__kot.keyRect?.w > 5, null, { timeout: 10000 });
   await expect(page.getByText('stuknij klucz')).toBeVisible();
 });
+

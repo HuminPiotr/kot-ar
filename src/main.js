@@ -1,6 +1,7 @@
 // Kot AR — wires camera, scene, cat, brain and sound together.
 import * as THREE from 'three';
-import { CAT, CAMERA_FOV_DEG, MP, XR_FLIP_PIXELS, SLAM } from './config.js';
+import { CAT, CAMERA_FOV_DEG, MP, XR_FLIP_PIXELS, SLAM, CARDS } from './config.js';
+import { poseFromImage, anchorMove } from './ar/anchor.js';
 import { createStage, stageFrom } from './scene/stage.js';
 import { startOrientation } from './scene/orientation.js';
 import { startRearCamera } from './camera/cameraSource.js';
@@ -348,7 +349,8 @@ const start = showStartScreen(ui, () => {
   kot.slam = 'starting';
   const xrCanvas = Object.assign(document.createElement('canvas'), { id: 'xr' });
   document.body.prepend(xrCanvas);
-  return startXr8({ canvas: xrCanvas, flipPixels: XR_FLIP_PIXELS, onError: xrFailed }).then((xr) => ['slam', xr], (e) => {
+  const imageTargets = [CARDS.home, CARDS.treasure].map((name) => ({ name, src: `/targets/${name}.png`, width: CARDS.w, height: CARDS.h }));
+  return startXr8({ canvas: xrCanvas, flipPixels: XR_FLIP_PIXELS, onError: xrFailed, imageTargets }).then((xr) => ['slam', xr], (e) => {
     console.warn('8th Wall unavailable, stage 1', e);
     kot.slam = 'failed';
     kot.slamError = String(e?.message || e);
@@ -394,13 +396,112 @@ function enterSlam(xr) {
   stage.onFrame(frameLoop);
 
   hideStarting();
-  aimAndPlace(true);
+  xr.onImage(onCard);
+  findHome(true);
+}
+
+// --- printed cards -----------------------------------------------------------
+// 'kolko': the cat appears on it, and every later sighting pulls everything placed
+// against it back into place (8th Wall drifts when you walk away and come back).
+let anchor = null;      // last pose of the home card
+let homeWait = null;    // waiting for the home card: { first, hint, timer }
+let hidingByCard = false;
+let pendingRevealAt = null;
+
+function findHome(first) {
+  const hint = document.createElement('div');
+  hint.className = 'slam-hint';
+  hint.textContent = 'Skieruj telefon na kartkę z kółkiem';
+  ui.append(hint);
+  homeWait = { first, hint, timer: setTimeout(() => { // no card: the aiming ring as well
+    hint.remove();
+    aimAndPlace(first, 'Nie widzę kartki z kółkiem – pokaż ją albo wyceluj kółkiem w podłogę i stuknij');
+  }, CARDS.waitMs) };
+}
+function stopHomeWait() {
+  if (!homeWait) return null;
+  clearTimeout(homeWait.timer); homeWait.hint.remove();
+  const w = homeWait; homeWait = null;
+  return w;
+}
+
+function onCard(kind, d) {
+  if (kind === 'lost' || !d?.position) return;
+  if (d.name === CARDS.home) onHomeCard(poseFromImage(d));
+  else if (d.name === CARDS.treasure) onTreasureCard(kind, poseFromImage(d));
+}
+
+function onHomeCard(pose) {
+  kot.cards = { ...kot.cards, [CARDS.home]: performance.now() };
+  if (brain?.state === 'hidden' && (homeWait || aiming)) { // place the cat on the card
+    const w = stopHomeWait();
+    aiming?.cancel();
+    catScale = (CARDS.catPerCardW * pose.w) / CAT.heightM;
+    shadowFloor.scale.setScalar(catScale);
+    placeCatAt(new THREE.Vector3(pose.x, pose.y, pose.z));
+    catAppears();
+    kot.placedBy = CARDS.home;
+    anchor = pose;
+    if (w ? w.first : firstPlacement) { firstPlacement = false; setupTouch(); startHands(); }
+    return;
+  }
+  if (!anchor) { anchor = pose; return; } // the cat was placed by the ring: anchor from now on
+  // pull everything towards where the card really is (smoothed against jitter)
+  const a = 0.35, dyaw = Math.atan2(Math.sin(pose.yaw - anchor.yaw), Math.cos(pose.yaw - anchor.yaw));
+  const next = { x: anchor.x + (pose.x - anchor.x) * a, y: anchor.y + (pose.y - anchor.y) * a, z: anchor.z + (pose.z - anchor.z) * a,
+    yaw: anchor.yaw + dyaw * a, w: anchor.w + (pose.w - anchor.w) * a };
+  moveWorld(anchorMove(anchor, next), next.yaw - anchor.yaw, next.w / anchor.w);
+  anchor = next;
+}
+
+// Apply an anchor move to everything placed in the world.
+function moveWorld(move, dyaw, k) {
+  const mv = (v) => { if (v) { const p = move(v); v.set(p.x, p.y, p.z); } };
+  mv(cat.root.position); mv(ground); mv(shadowFloor.position); mv(walk?.target);
+  cat.root.rotation.y += dyaw;
+  catScale *= k; shadowFloor.scale.setScalar(catScale);
+  if (treasure) {
+    if (treasure.state.spot) { const p = move({ x: treasure.state.spot.x, y: ground.y, z: treasure.state.spot.z }); treasure.state.spot = { x: p.x, z: p.z }; }
+    if (treasure.root.visible) { mv(treasure.root.position); treasure.root.rotation.y += dyaw; treasure.root.scale.multiplyScalar(k); }
+  }
+  stage.setGround(ground);
+}
+
+// 'krzyzyk': remembered as the hiding spot while hiding; otherwise the chest pops out on it.
+async function onTreasureCard(kind, pose) {
+  kot.cards = { ...kot.cards, [CARDS.treasure]: performance.now() };
+  if (!brain || brain.state === 'hidden') return;
+  let t;
+  try { t = await ensureTreasure(); } catch { return; }
+  const at = new THREE.Vector3(pose.x, pose.y, pose.z);
+  if (hidingByCard) {
+    hidingByCard = false;
+    aiming?.cancel();
+    t.hide(at);
+    kot.chestOn = null;
+    toast('Skarb ukryty 🤫');
+    return;
+  }
+  const phase = t.state.phase;
+  // Only a treasure that was hidden, or one someone is being led to (👍), comes out: a glance
+  // at the cross while setting up must not give it away.
+  if (phase === 'hidden' || (phase === 'none' && brain.state === 'guiding')) {
+    kot.chestOn = CARDS.treasure;
+    if (brain.state === 'guiding') { // the cat was leading: it has arrived
+      walk = null;
+      pendingRevealAt = at;
+      applyActions(brain.handle({ type: 'arrived', final: true }, performance.now()));
+    } else revealTreasure(at);
+    return;
+  }
+  if (kot.chestOn === CARDS.treasure && (phase === 'shown' || phase === 'open')) t.root.position.lerp(at, 0.35); // keep it on the card
 }
 
 // Aiming ring + tap to place; also used by "Postaw ponownie" from the touch menu.
 // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
 // with the same three.js camera that draws the cat, so things land exactly on the ring.
-// Used to place the cat and to hide the treasure. Taps on buttons or the cat don't count.
+// Used to place the cat and to hide the treasure. Any tap but on a button counts, and it is
+// caught first (capture), so it never also drags or pets the cat.
 let aiming = null; // the one aiming session (cat placement or hiding); a new one replaces it
 function aimAt({ hint: text, onPlace }) {
   aiming?.cancel();
@@ -426,7 +527,7 @@ function aimAt({ hint: text, onPlace }) {
   });
   const onTap = (e) => {
     if (e.target.closest?.('button, [data-action]')) return;
-    if (brain?.state !== 'hidden' && kot.catScreenRect && isNearCat({ x: e.clientX, y: e.clientY }, kot.catScreenRect, 0.15)) return;
+    e.stopPropagation();
     if (!aim) { hint.textContent = 'Opuść telefon – kółko musi leżeć na podłodze 1–2 m przed tobą'; return; }
     session.cancel();
     kot.aim = 'done';
@@ -434,7 +535,7 @@ function aimAt({ hint: text, onPlace }) {
   };
   const session = {
     cancel() {
-      removeEventListener('pointerdown', onTap);
+      removeEventListener('pointerdown', onTap, { capture: true });
       hint.remove();
       stage.scene.remove(ring);
       ring.geometry.dispose(); ring.material.dispose();
@@ -442,17 +543,19 @@ function aimAt({ hint: text, onPlace }) {
     },
   };
   aiming = session;
-  addEventListener('pointerdown', onTap);
+  addEventListener('pointerdown', onTap, { capture: true });
 }
 
-function aimAndPlace(first) {
+let firstPlacement = true;
+function aimAndPlace(first, hint = 'Wyceluj kółkiem w podłogę 1–2 m przed sobą i stuknij') {
   aimAt({
-    hint: 'Wyceluj kółkiem w podłogę 1–2 m przed sobą i stuknij',
+    hint,
     onPlace: (point) => {
+      stopHomeWait();
       placeCatAt(point);
       catAppears();
-      if (first) { setupTouch(); startHands(); } // hands load after placing (loading them
-                                                 // while the AR engine starts was reverted)
+      kot.placedBy = 'ring';
+      if (first && firstPlacement) { firstPlacement = false; setupTouch(); startHands(); } // hands load after placing
     },
   });
 }
@@ -467,10 +570,12 @@ function ensureTreasure() {
   return treasureP;
 }
 function hideTreasure() {
+  hidingByCard = kot.mode === 'slam';
   aimAt({
-    hint: 'Wskaż kryjówkę skarbu i stuknij',
+    hint: kot.mode === 'slam' ? 'Skieruj telefon na kartkę z krzyżykiem – albo wskaż kryjówkę kółkiem i stuknij' : 'Wskaż kryjówkę skarbu i stuknij',
     onPlace: async (point) => {
-      try { (await ensureTreasure()).hide(point); toast('Skarb ukryty 🤫'); }
+      hidingByCard = false;
+      try { (await ensureTreasure()).hide(point); kot.chestOn = null; toast('Skarb ukryty 🤫'); }
       catch { toast('Nie udało się wczytać skarbu – sprawdź internet i spróbuj jeszcze raz'); }
     },
   });
@@ -479,20 +584,23 @@ function hideTreasure() {
 // The cat got there (or, in plan B, finished guiding): the chest pops out – at the
 // hiding spot, or beside the cat – facing you.
 let chestBurst = null; // its own sparkle: the cat's `burst` also drives the cat's pop-in scale
-async function revealTreasure() {
+async function revealTreasure(onCardAt = null) {
   let t;
   try { t = await ensureTreasure(); } catch { return; }
   const h = catH(), p = cat.root.position;
   const cam = stage.camera.getWorldPosition(new THREE.Vector3());
+  const card = onCardAt || pendingRevealAt; // exactly on the 'krzyzyk' card
+  pendingRevealAt = null;
   let at;
-  if (t.state.phase === 'hidden') { const c = chestSpot(t.state.spot, { x: p.x, z: p.z }, h); at = new THREE.Vector3(c.x, 0, c.z); }
+  if (card) at = card.clone();
+  else if (t.state.phase === 'hidden') { const c = chestSpot(t.state.spot, { x: p.x, z: p.z }, h); at = new THREE.Vector3(c.x, 0, c.z); }
   else { // beside the cat, on the side of the middle of the view (so both stay in frame)
     const fwd = flat(stage.camera.getWorldDirection(new THREE.Vector3())).normalize();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const side = flat(p).sub(flat(cam)).dot(right) > 0 ? -1 : 1;
     at = flat(p).addScaledVector(right, side * 1.1 * h);
   }
-  at.y = kot.mode === 'slam' ? 0 : ground.y;
+  if (!card) at.y = ground.y; // on the floor the cat stands on (the card's floor in full AR)
   const to = flat(cam).sub(at);
   t.revealAt(at, Math.atan2(to.x, to.z));
   chestBurst ??= createAppearBurst(stage.scene);
@@ -532,7 +640,7 @@ function placeAgain() {
   walk = null; carry.on = carry.falling = false;
   applyActions(brain.handle({ type: 'reset' }, performance.now()));
   stage.scene.remove(cat.root, shadowFloor);
-  aimAndPlace(false);
+  findHome(false);
 }
 
 // "Starting the camera…" between the tap and the first picture (prompts, engine start).
