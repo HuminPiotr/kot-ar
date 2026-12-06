@@ -49,7 +49,7 @@ test.describe('iPhone (emulacja) + wydrukowane karty', () => {
 
   test('krzyżyk: zapamiętany przy „Ukryj skarb”, a potem skrzynia wyskakuje na nim', async ({ page }) => {
     test.setTimeout(150000); // headless detection is slow: the cross may be caught only on a later loop of the video
-    await page.goto('/');
+    await page.goto('/?test');
     await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
     await page.click('#start');
     await page.waitForFunction(() => window.__kot.mode === 'slam' && window.__kot.state === 'idle', null, { timeout: 30000 });
@@ -58,8 +58,16 @@ test.describe('iPhone (emulacja) + wydrukowane karty', () => {
     await expect(page.getByText('kartkę z krzyżykiem')).toBeVisible();
     await page.waitForFunction(() => window.__kot.treasure === 'hidden', null, { timeout: 50000 });
     await expect(page.getByText('Skarb ukryty')).toBeVisible();
-    // the cross comes into view again (the video loops): the chest pops out on it
-    await page.waitForFunction(() => window.__kot.treasure === 'shown', null, { timeout: 50000 });
+    // the cross stays in view / comes back while nobody is searching: nothing pops out
+    const seen = await page.evaluate(() => window.__kot.cards.krzyzyk);
+    await page.waitForFunction((t) => window.__kot.cards.krzyzyk > t + 300, seen, { timeout: 50000 }); // the old code revealed on the very next sighting
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__kot.treasure)).toBe('hidden');
+    // 👍 now works (the treasure is hidden), and seeing the cross while led brings the chest out on it
+    await page.evaluate(() => window.__kot.inject({ type: 'thumb_up' }));
+    await expect(page.getByText('Najpierw ukryj skarb')).toHaveCount(0);
+    expect(['guiding', 'trick']).toContain(await page.evaluate(() => window.__kot.state)); // trick: the cross was in view – arrived at once
+    await page.waitForFunction(() => ['shown', 'open'].includes(window.__kot.treasure), null, { timeout: 50000 });
     expect(await page.evaluate(() => window.__kot.chestOn)).toBe('krzyzyk');
   });
 });

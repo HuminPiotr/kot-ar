@@ -150,8 +150,11 @@ function handleEvent(e, now) {
 
 // In full AR 👍 / "Chodź" only make sense with a hidden treasure to lead to.
 function canGuide() {
-  if (kot.mode !== 'slam' || treasure?.state.phase === 'hidden' || brain?.state === 'guiding') return true;
-  toast('Najpierw ukryj skarb (menu łapki → „Ukryj skarb”)');
+  const phase = treasure?.state.phase ?? 'none';
+  if (kot.mode !== 'slam' || phase === 'hidden' || brain?.state === 'guiding') return true;
+  toast(phase === 'shown' || phase === 'open' ? 'Skarb już znaleziony – weź klucz ze skrzyni'
+    : phase === 'taken' ? 'Skarb zebrany – żeby zagrać jeszcze raz: menu łapki → „Ukryj skarb”'
+      : 'Najpierw ukryj skarb (menu łapki → „Ukryj skarb”)');
   sounds.play('meow');
   return false;
 }
@@ -479,7 +482,9 @@ function onHomeCard(pose) {
 // they are relative to the card. A cat that moves (walks, is carried) gets its new place
 // relative to the card instead.
 function followCard(now) {
-  const ref = anchor && now - (kot.cards?.[CARDS.home] ?? -1e9) < 400 ? homeRef(now) : null;
+  // the average worked out at the latest sighting: a slow camera (few readings a second)
+  // still pulls the cat back
+  const ref = anchor && now - (kot.cards?.[CARDS.home] ?? -1e9) < 1000 ? kot.homeAvg : null;
   const moving = !!walk || carry.on || carry.falling || brain?.state === 'guiding' || brain?.state === 'carried' || brain?.state === 'falling';
   if (!anchor || !cat || brain?.state === 'hidden') return;
   if (moving || !local.cat) { local.cat = toLocal(anchor, cat.root.position); return; }
@@ -515,16 +520,18 @@ async function onTreasureCard(kind, pose) {
     aiming?.cancel();
     t.hide(at);
     t.byCard = true;
+    hideSpotMarker();
     remember();
     kot.chestOn = null;
     toast('Skarb ukryty 🤫');
     return;
   }
   const phase = t.state.phase;
-  // Only a treasure that was hidden, or one someone is being led to (👍), comes out: a glance
-  // at the cross while setting up must not give it away.
-  if (phase === 'hidden' || (phase === 'none' && brain.state === 'guiding')) {
-    if (phase === 'hidden') { t.state.spot = { x: at.x, z: at.z }; remember(); }
+  // A hidden treasure comes out only for someone being led to it (👍) or once the cat has
+  // got there – not while it is being hidden (the cross is still in view then) or set up.
+  if (phase === 'hidden') { t.state.spot = { x: at.x, z: at.z }; remember(); }
+  if (phase === 'hidden' && (brain.state === 'guiding' || awaitingCross)) {
+    awaitingCross = false;
     kot.chestOn = CARDS.treasure;
     hideSpotMarker();
     if (brain.state === 'guiding') { // the cat was leading: it has arrived
@@ -543,7 +550,9 @@ async function onTreasureCard(kind, pose) {
 // The cat reached a spot hidden with the cross, but the cross isn't in view yet: mark the
 // place and ask for the card – the chest then comes out exactly on it (no drift).
 let spotMarker = null;
+let awaitingCross = false; // the cat is at the spot, waiting for the cross card to be seen
 function showSpotMarker(at) {
+  awaitingCross = true;
   if (!spotMarker) {
     spotMarker = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 48).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.85, depthTest: false }));
@@ -553,7 +562,7 @@ function showSpotMarker(at) {
   spotMarker.position.set(at.x, ground.y + 0.003, at.z);
   spotMarker.visible = true;
 }
-function hideSpotMarker() { if (spotMarker) spotMarker.visible = false; }
+function hideSpotMarker() { awaitingCross = false; if (spotMarker) spotMarker.visible = false; }
 
 // Aiming ring + tap to place; also used by "Postaw ponownie" from the touch menu.
 // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
@@ -648,6 +657,14 @@ function hideTreasure() {
 // wait for the card (the chest comes out on it). Otherwise the chest comes out now.
 function onArrivedAtTreasure() {
   const crossSeen = performance.now() - (kot.cards?.[CARDS.treasure] ?? -1e9) < 500;
+  if (crossSeen && !pendingRevealAt && treasure?.state.phase === 'hidden' && crossHist.length) {
+    // arrived with the cross in view: the chest comes out on the card itself
+    const avg = averagePose(crossHist.map((h) => h.pose));
+    kot.chestOn = CARDS.treasure;
+    hideSpotMarker();
+    revealTreasure(new THREE.Vector3(avg.x, avg.y, avg.z));
+    return;
+  }
   if (pendingRevealAt || !treasure?.byCard || crossSeen || treasure.state.phase !== 'hidden') { revealTreasure(); return; }
   const sp = treasure.state.spot;
   showSpotMarker(new THREE.Vector3(sp.x, ground.y, sp.z));
