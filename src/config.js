@@ -33,8 +33,8 @@ export const MP = {
 // Stage 2 (8th Wall): the cat stands on the floor, 0.6–4 m away, this tall.
 // Printed cards (8th Wall image targets, public/targets/*.png, 3:4): 'kolko' = the cat's
 // home and the anchor everything is placed against; 'krzyzyk' = the treasure's hiding spot.
-// The cat is `catPerCardW` card widths tall, so its size follows the real card.
-export const CARDS = { home: 'kolko', treasure: 'krzyzyk', w: 960, h: 1280, catPerCardW: 1.3, waitMs: 8000 };
+// The cat is `catPerCardW` card widths tall, so its size follows the real card (1.3 looked too big).
+export const CARDS = { home: 'kolko', treasure: 'krzyzyk', w: 960, h: 1280, catPerCardW: 1.0, waitMs: 8000 };
 export const SLAM = { catHeightM: 0.6, minM: 0.6, maxM: 3, follow: false }; // maxM ≤ follow distance (5h); follow: the cat walks after you (off – the user found it unnecessary) // 0.3 looked tiny on the iPhone
 // Stage 2: flip 8th Wall's camera pixel rows before hand tracking (set after the iPhone check).
 export const XR_FLIP_PIXELS = false;

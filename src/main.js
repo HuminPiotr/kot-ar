@@ -1,7 +1,7 @@
 // Kot AR — wires camera, scene, cat, brain and sound together.
 import * as THREE from 'three';
 import { CAT, CAMERA_FOV_DEG, MP, XR_FLIP_PIXELS, SLAM, CARDS } from './config.js';
-import { poseFromImage, anchorMove } from './ar/anchor.js';
+import { poseFromImage, toLocal, toWorld, averagePose } from './ar/anchor.js';
 import { createStage, stageFrom } from './scene/stage.js';
 import { startOrientation } from './scene/orientation.js';
 import { startRearCamera } from './camera/cameraSource.js';
@@ -144,7 +144,16 @@ function handleEvent(e, now) {
     return;
   }
   if (e.type === 'pinch_move') { if (carry.on) setCarryTarget(handScreen); return; }
+  if (e.type === 'thumb_up' && !canGuide()) return;
   applyActions(brain.handle(e, now));
+}
+
+// In full AR 👍 / "Chodź" only make sense with a hidden treasure to lead to.
+function canGuide() {
+  if (kot.mode !== 'slam' || treasure?.state.phase === 'hidden' || brain?.state === 'guiding') return true;
+  toast('Najpierw ukryj skarb (menu łapki → „Ukryj skarb”)');
+  sounds.play('meow');
+  return false;
 }
 
 function onGestures(events, now) {
@@ -196,7 +205,7 @@ function applyActions(actions) {
     }
     else if (a.type === 'stop') walk = null;
     else if (a.type === 'face') faceCam = true;
-    else if (a.type === 'reveal') revealTreasure();
+    else if (a.type === 'reveal') onArrivedAtTreasure();
     else if (a.type === 'play') animator.play(a.clip, { loop: a.loop, then: a.then });
     else if (a.type === 'sound') sounds.play(a.name);
     else if (a.type === 'look') look.target = a.target;
@@ -431,8 +440,21 @@ function onCard(kind, d) {
   else if (d.name === CARDS.treasure) onTreasureCard(kind, poseFromImage(d));
 }
 
+// Card readings are noisy (yaw jumps by 0.1–1 rad): use the mean of the last second, and
+// keep the cat, the hiding spot and the chest as positions relative to the card, so the
+// noise can't add up (applying each change in turn moved a far spot by tens of cm).
+const homeHist = [];
+const local = { cat: null, spot: null, chest: null };
+function homeRef(now = performance.now()) {
+  while (homeHist.length && now - homeHist[0].t > 1000) homeHist.shift();
+  return homeHist.length >= 3 ? averagePose(homeHist.map((h) => h.pose)) : null;
+}
+
 function onHomeCard(pose) {
-  kot.cards = { ...kot.cards, [CARDS.home]: performance.now() };
+  const now = performance.now();
+  kot.cards = { ...kot.cards, [CARDS.home]: now };
+  kot.homePose = pose;
+  homeHist.push({ pose, t: now });
   if (brain?.state === 'hidden' && (homeWait || aiming)) { // place the cat on the card
     const w = stopHomeWait();
     aiming?.cancel();
@@ -442,42 +464,58 @@ function onHomeCard(pose) {
     catAppears();
     kot.placedBy = CARDS.home;
     anchor = pose;
+    local.cat = { u: 0, v: 0, h: 0 };
     if (w ? w.first : firstPlacement) { firstPlacement = false; setupTouch(); startHands(); }
     return;
   }
-  if (!anchor) { anchor = pose; return; } // the cat was placed by the ring: anchor from now on
-  // pull everything towards where the card really is (smoothed against jitter)
-  const a = 0.35, dyaw = Math.atan2(Math.sin(pose.yaw - anchor.yaw), Math.cos(pose.yaw - anchor.yaw));
-  const next = { x: anchor.x + (pose.x - anchor.x) * a, y: anchor.y + (pose.y - anchor.y) * a, z: anchor.z + (pose.z - anchor.z) * a,
-    yaw: anchor.yaw + dyaw * a, w: anchor.w + (pose.w - anchor.w) * a };
-  moveWorld(anchorMove(anchor, next), next.yaw - anchor.yaw, next.w / anchor.w);
-  anchor = next;
+  const ref = homeRef(now);
+  if (!ref) return;
+  anchor = ref;
+  kot.homeAvg = ref;
+  if (!local.cat) local.cat = toLocal(ref, cat.root.position); // the cat was placed by the ring
 }
 
-// Apply an anchor move to everything placed in the world.
-function moveWorld(move, dyaw, k) {
-  const mv = (v) => { if (v) { const p = move(v); v.set(p.x, p.y, p.z); } };
-  mv(cat.root.position); mv(ground); mv(shadowFloor.position); mv(walk?.target);
-  cat.root.rotation.y += dyaw;
-  catScale *= k; shadowFloor.scale.setScalar(catScale);
-  if (treasure) {
-    if (treasure.state.spot) { const p = move({ x: treasure.state.spot.x, y: ground.y, z: treasure.state.spot.z }); treasure.state.spot = { x: p.x, z: p.z }; }
-    if (treasure.root.visible) { mv(treasure.root.position); treasure.root.rotation.y += dyaw; treasure.root.scale.multiplyScalar(k); }
-  }
+// Every frame with a fresh card reading: pull the cat, the spot and the chest back to where
+// they are relative to the card. A cat that moves (walks, is carried) gets its new place
+// relative to the card instead.
+function followCard(now) {
+  const ref = anchor && now - (kot.cards?.[CARDS.home] ?? -1e9) < 400 ? homeRef(now) : null;
+  const moving = !!walk || carry.on || carry.falling || brain?.state === 'guiding' || brain?.state === 'carried' || brain?.state === 'falling';
+  if (!anchor || !cat || brain?.state === 'hidden') return;
+  if (moving || !local.cat) { local.cat = toLocal(anchor, cat.root.position); return; }
+  if (!ref) return;
+  const p = toWorld(ref, local.cat), k = 0.2;
+  const dx = (p.x - cat.root.position.x) * k, dy = (p.y - cat.root.position.y) * k, dz = (p.z - cat.root.position.z) * k;
+  cat.root.position.x += dx; cat.root.position.y += dy; cat.root.position.z += dz;
+  ground.set(ground.x + dx, ground.y + dy, ground.z + dz);
+  shadowFloor.position.set(shadowFloor.position.x + dx, shadowFloor.position.y + dy, shadowFloor.position.z + dz);
   stage.setGround(ground);
+  if (treasure) {
+    if (local.spot && treasure.state.phase === 'hidden') { const q = toWorld(ref, local.spot); treasure.state.spot = { x: q.x, z: q.z }; }
+    if (local.chest && treasure.root.visible) treasure.root.position.lerp(new THREE.Vector3().copy(toWorld(ref, local.chest)), k);
+  }
 }
 
-// 'krzyzyk': remembered as the hiding spot while hiding; otherwise the chest pops out on it.
+// 'krzyzyk': remembered as the hiding spot while hiding; once hidden, its sightings are the
+// truth for the spot, and the chest comes out on it.
+const crossHist = [];
 async function onTreasureCard(kind, pose) {
-  kot.cards = { ...kot.cards, [CARDS.treasure]: performance.now() };
+  const now = performance.now();
+  kot.cards = { ...kot.cards, [CARDS.treasure]: now };
+  crossHist.push({ pose, t: now });
+  while (crossHist.length && now - crossHist[0].t > 1000) crossHist.shift();
   if (!brain || brain.state === 'hidden') return;
   let t;
   try { t = await ensureTreasure(); } catch { return; }
-  const at = new THREE.Vector3(pose.x, pose.y, pose.z);
+  const avg = averagePose(crossHist.map((h) => h.pose));
+  const at = new THREE.Vector3(avg.x, avg.y, avg.z);
+  const remember = () => { if (anchor) local.spot = toLocal(anchor, at); };
   if (hidingByCard) {
     hidingByCard = false;
     aiming?.cancel();
     t.hide(at);
+    t.byCard = true;
+    remember();
     kot.chestOn = null;
     toast('Skarb ukryty 🤫');
     return;
@@ -486,16 +524,36 @@ async function onTreasureCard(kind, pose) {
   // Only a treasure that was hidden, or one someone is being led to (👍), comes out: a glance
   // at the cross while setting up must not give it away.
   if (phase === 'hidden' || (phase === 'none' && brain.state === 'guiding')) {
+    if (phase === 'hidden') { t.state.spot = { x: at.x, z: at.z }; remember(); }
     kot.chestOn = CARDS.treasure;
+    hideSpotMarker();
     if (brain.state === 'guiding') { // the cat was leading: it has arrived
       walk = null;
       pendingRevealAt = at;
-      applyActions(brain.handle({ type: 'arrived', final: true }, performance.now()));
+      applyActions(brain.handle({ type: 'arrived', final: true }, now));
     } else revealTreasure(at);
     return;
   }
-  if (kot.chestOn === CARDS.treasure && (phase === 'shown' || phase === 'open')) t.root.position.lerp(at, 0.35); // keep it on the card
+  if (kot.chestOn === CARDS.treasure && (phase === 'shown' || phase === 'open')) {
+    t.root.position.lerp(at, 0.35); // keep it on the card
+    if (anchor) local.chest = toLocal(anchor, t.root.position);
+  }
 }
+
+// The cat reached a spot hidden with the cross, but the cross isn't in view yet: mark the
+// place and ask for the card – the chest then comes out exactly on it (no drift).
+let spotMarker = null;
+function showSpotMarker(at) {
+  if (!spotMarker) {
+    spotMarker = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.85, depthTest: false }));
+    stage.scene.add(spotMarker);
+  }
+  spotMarker.scale.setScalar(catH() * 0.5);
+  spotMarker.position.set(at.x, ground.y + 0.003, at.z);
+  spotMarker.visible = true;
+}
+function hideSpotMarker() { if (spotMarker) spotMarker.visible = false; }
 
 // Aiming ring + tap to place; also used by "Postaw ponownie" from the touch menu.
 // Aiming ring on the floor where the screen's aim point (62% down) meets it; computed
@@ -575,10 +633,26 @@ function hideTreasure() {
     hint: kot.mode === 'slam' ? 'Skieruj telefon na kartkę z krzyżykiem – albo wskaż kryjówkę kółkiem i stuknij' : 'Wskaż kryjówkę skarbu i stuknij',
     onPlace: async (point) => {
       hidingByCard = false;
-      try { (await ensureTreasure()).hide(point); kot.chestOn = null; toast('Skarb ukryty 🤫'); }
+      try {
+        const t = await ensureTreasure();
+        t.hide(point); t.byCard = false; kot.chestOn = null;
+        if (anchor) local.spot = toLocal(anchor, point);
+        toast('Skarb ukryty 🤫');
+      }
       catch { toast('Nie udało się wczytać skarbu – sprawdź internet i spróbuj jeszcze raz'); }
     },
   });
+}
+
+// The cat got there. Hidden with the cross card and the card not in view: show where and
+// wait for the card (the chest comes out on it). Otherwise the chest comes out now.
+function onArrivedAtTreasure() {
+  const crossSeen = performance.now() - (kot.cards?.[CARDS.treasure] ?? -1e9) < 500;
+  if (pendingRevealAt || !treasure?.byCard || crossSeen || treasure.state.phase !== 'hidden') { revealTreasure(); return; }
+  const sp = treasure.state.spot;
+  showSpotMarker(new THREE.Vector3(sp.x, ground.y, sp.z));
+  burst.fire(new THREE.Vector3(sp.x, ground.y, sp.z), catScale * 0.5);
+  toast('Kot znalazł kryjówkę! Skieruj telefon na kartkę z krzyżykiem', 6000);
 }
 
 // The cat got there (or, in plan B, finished guiding): the chest pops out – at the
@@ -603,6 +677,7 @@ async function revealTreasure(onCardAt = null) {
   if (!card) at.y = ground.y; // on the floor the cat stands on (the card's floor in full AR)
   const to = flat(cam).sub(at);
   t.revealAt(at, Math.atan2(to.x, to.z));
+  if (anchor) local.chest = toLocal(anchor, at);
   chestBurst ??= createAppearBurst(stage.scene);
   chestBurst.fire(at, catScale * 0.7);
   sounds.play('pop');
@@ -682,6 +757,7 @@ function setupTouch() {
     onMenu: (action) => {
       if (action === 'replace') { placeAgain(); return; }
       if (action === 'hide') { hideTreasure(); return; }
+      if (action === 'come' && !canGuide()) return;
       onboardingEvent(`menu:${action}`); applyActions(brain.handle({ type: 'menu', action }, performance.now()));
     },
     extraActions: kot.mode === 'slam' ? [['hide', 'Ukryj skarb'], ['replace', 'Postaw ponownie']] : [],
@@ -740,6 +816,7 @@ function frameLoop(dt, now) {
   look.weight += (want - look.weight) * Math.min(1, dt * 4);
   const vel = stepCarry(dt, now);
   stepWalk(dt, now);
+  followCard(now);
   cat.root.scale.setScalar(burst.update(dt) * catScale);
   if (shake >= 0) { // quick shake-off after landing
     shake += dt;
@@ -752,6 +829,7 @@ function frameLoop(dt, now) {
   applyDangle(cat.bones, { vel, t: now / 1000, weight: carry.weight });
   kot.catHeight = cat.root.position.y - ground.y;
   kot.catScreenRect = stage.projectRect(cat.root);
+  kot.catPos = { x: cat.root.position.x, y: cat.root.position.y, z: cat.root.position.z };
   treasure?.update(dt);
   chestBurst?.update(dt);
   if (treasure?.key.visible && !keyHinted) { keyHinted = true; toast('Uszczypnij albo stuknij klucz, żeby go zabrać'); }

@@ -23,6 +23,19 @@ test.describe('iPhone (emulacja) + wydrukowane karty', () => {
     expect(await page.evaluate(() => window.__kot.placedBy)).toBe('kolko');
   });
 
+  test('👍 bez ukrytego skarbu: kot nie rusza, jest podpowiedź', async ({ page }) => {
+    await page.goto('/?test');
+    await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });
+    await page.click('#start');
+    await page.waitForFunction(() => window.__kot.mode === 'slam' && window.__kot.state === 'idle', null, { timeout: 30000 });
+    await page.evaluate(() => window.__kot.inject({ type: 'thumb_up' }));
+    await expect(page.getByText('Najpierw ukryj skarb')).toBeVisible();
+    expect(await page.evaluate(() => window.__kot.state)).not.toBe('guiding');
+    await page.click('#menu-toggle');
+    await page.click('[data-action="come"]');
+    expect(await page.evaluate(() => window.__kot.state)).not.toBe('guiding');
+  });
+
   test('krzyżyk zobaczony przy przygotowaniach (bez ukrywania) nie odsłania skarbu', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.__kot?.ready === true, null, { timeout: 30000 });

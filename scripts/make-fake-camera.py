@@ -29,8 +29,18 @@ def frame(card, dist, yaw, camh=1.3, side=0.0):
     mask = Image.new('L', (W, H), 0); ImageDraw.Draw(mask).polygon(pts, fill=255); bg.paste(warped, (0, 0), mask)
     return bg
 
+def drift_video(out='tests/fixtures/kolko-przesuniete.mjpeg'):
+    # the 'kolko' card jumps 12 cm sideways halfway (the floor stays): as if the tracker drifted
+    with tempfile.TemporaryDirectory() as tmp:
+        card = Image.open('public/targets/kolko.png'); k = 0
+        for side in (0.0, 0.12):
+            for i in range(150):
+                frame(card, 0.9 + 0.02 * math.sin(i / 14), 0.15 * math.sin(i / 25), side=side).save(f'{tmp}/{k:04d}.jpg', quality=88); k += 1
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-framerate', '30', '-i', f'{tmp}/%04d.jpg', '-c:v', 'mjpeg', '-q:v', '5', '-f', 'mjpeg', out], check=True)
+
 if __name__ == '__main__':
     os.makedirs('tests/fixtures', exist_ok=True)
+    drift_video()
     with tempfile.TemporaryDirectory() as tmp:
         k = 0
         for name, side, far in (('kolko', 0.0, 0.0), ('krzyzyk', 0.08, 0.0)):   # the cross lies elsewhere (right, further)

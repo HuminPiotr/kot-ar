@@ -37,8 +37,8 @@ Po starcie pojawiają się trzy krótkie podpowiedzi gestów („Pomiń” je ch
 ## Ukryty skarb (najlepszy moment pokazu)
 1. **Przed pokazem** (w tym samym uruchomieniu strony – po odświeżeniu skarb znika): schowaj **kartkę z krzyżykiem („SKARB”)** w pokoju (np. za kanapą, 2–4 m od kota, leżącą płasko). Menu łapki → **„Ukryj skarb”**, podejdź do krzyżyka na **ok. pół metra** i skieruj na niego telefon. Napis „Skarb ukryty 🤫”.
    - Bez kartki: zamiast krzyżyka możesz wycelować kółkiem w kryjówkę i stuknąć (obok kota).
-2. **Na pokazie**: inwestor pokazuje **👍** (albo menu → „Chodź”). Kot idzie w stronę kryjówki odcinkami; po każdym odwraca się i woła – **podejdź do niego**, wtedy prowadzi dalej.
-3. Przy kryjówce kot siada i miauczy, **wyskakuje skrzynia** – a gdy telefon zobaczy krzyżyk, skrzynia stoi **dokładnie na nim**. Krzyżyk zobaczony przy przygotowaniach (bez „Ukryj skarb”) niczego nie zdradza. Podejdź bliżej (albo stuknij skrzynię) – otwiera się, **wylatuje złoty klucz**.
+2. **Na pokazie**: inwestor pokazuje **👍** (albo menu → „Chodź”) – działa tylko, gdy skarb jest ukryty. Kot idzie w stronę kryjówki odcinkami; po każdym odwraca się i woła – **podejdź do niego**, wtedy prowadzi dalej.
+3. Przy kryjówce kot siada i miauczy, na podłodze pojawia się **złote kółko** i napis „Skieruj telefon na kartkę z krzyżykiem” – gdy telefon zobaczy krzyżyk, **skrzynia wyskakuje dokładnie na nim**. Krzyżyk zobaczony przy przygotowaniach (bez „Ukryj skarb”) niczego nie zdradza. Podejdź bliżej (albo stuknij skrzynię) – otwiera się, **wylatuje złoty klucz**.
 4. **Szczypnięcie przy kluczu** (albo stuknięcie) – klucz wlatuje do **ekwipunku** w lewym dolnym rogu.
 - Ruszaj się spokojnie – szybki ruch telefonu przesuwa kryjówkę. Ponowne „Ukryj skarb” zaczyna od nowa.
 - W planie B (bez pełnego AR) nie da się ukryć skarbu – skrzynia pojawia się obok kota na końcu „Chodź”.
